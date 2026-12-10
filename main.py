@@ -343,8 +343,8 @@ class PixelCalculatorApp:
         self.drag_drop_enabled = drag_drop_enabled
         self.theme_mode = "light"
         self.root.title(f"{APP_TITLE}  |  v{APP_VERSION}")
-        self.root.geometry("1380x900")
-        self.root.minsize(980, 680)
+        self.root.geometry("620x700")
+        self.root.resizable(False, False)
         self.root.configure(bg="#f3f5f8")
 
         self.target_megapixels = tk.StringVar(value="1.2")
@@ -455,10 +455,12 @@ class PixelCalculatorApp:
             self.launcher.grab_release()
             self.launcher.destroy()
         self.root.deiconify()
-        try:
-            self.root.state("zoomed")
-        except tk.TclError:
-            pass
+        if view_name == "calculator":
+            self.root.geometry("620x700")
+            self.root.resizable(False, False)
+        else:
+            self.root.resizable(True, True)
+            self.root.geometry("1200x800")
         self.root.focus_force()
 
     def _build_menu_bar(self) -> None:
@@ -829,112 +831,97 @@ class PixelCalculatorApp:
     # Existing calculator tab — workflow and calculation behavior kept.
     # ------------------------------------------------------------------
     def _build_calculator_tab(self) -> None:
-        outer = ttk.Frame(self.calculator_tab, padding=24)
+        """Build a compact, fixed-size calculator matching the reference layout."""
+        outer = ttk.Frame(self.calculator_tab, padding=(28, 22))
         outer.pack(fill="both", expand=True)
 
-        ttk.Label(
-            outer, text="Advanced Pixel Resolution Calculator", style="Title.TLabel"
-        ).pack(anchor="w")
-        ttk.Label(
-            outer,
-            text="Find ComfyUI-ready image dimensions from megapixels and aspect ratio.",
-            style="Subtitle.TLabel",
-        ).pack(anchor="w", pady=(3, 18))
+        input_card = ttk.Frame(outer, style="Card.TFrame", padding=(18, 14))
+        input_card.pack(fill="x", pady=(0, 12))
 
-        input_card = ttk.Frame(outer, style="Card.TFrame", padding=18)
-        input_card.pack(fill="x", pady=(0, 14))
-        ttk.Label(input_card, text="1. Image settings", style="Section.TLabel").grid(
-            row=0, column=0, columnspan=3, sticky="w", pady=(0, 13)
+        ttk.Label(input_card, text="Target megapixels (MP)", style="Card.TLabel").pack(
+            anchor="w"
         )
+        self.mp_entry = ttk.Entry(
+            input_card, textvariable=self.target_megapixels, width=20
+        )
+        self.mp_entry.pack(anchor="w", fill="x", pady=(3, 8))
 
-        ttk.Label(input_card, text="Target megapixels (MP)", style="Card.TLabel").grid(
-            row=1, column=0, sticky="w"
-        )
-        self.mp_entry = ttk.Entry(input_card, textvariable=self.target_megapixels, width=16)
-        self.mp_entry.grid(row=2, column=0, sticky="ew", padx=(0, 12))
-
-        ttk.Label(input_card, text="Aspect ratio", style="Card.TLabel").grid(
-            row=1, column=1, sticky="w"
-        )
+        ttk.Label(input_card, text="Aspect ratio", style="Card.TLabel").pack(anchor="w")
         self.target_ratio_combo = ttk.Combobox(
             input_card, textvariable=self.target_ratio, values=RATIO_CHOICES,
-            state="readonly", width=16
+            state="readonly", width=18
         )
-        self.target_ratio_combo.grid(row=2, column=1, sticky="ew", padx=(0, 12))
+        self.target_ratio_combo.pack(anchor="w", fill="x", pady=(3, 8))
         self.target_ratio_combo.bind("<<ComboboxSelected>>", self._toggle_custom_ratio)
 
-        ttk.Label(input_card, text="Dimensions divisible by", style="Card.TLabel").grid(
-            row=1, column=2, sticky="w"
+        ttk.Label(input_card, text="Dimensions divisible by", style="Card.TLabel").pack(
+            anchor="w"
         )
         self.divisibility_combo = ttk.Combobox(
             input_card, textvariable=self.divisibility, values=DIVISIBILITY_CHOICES,
-            state="readonly", width=12
+            state="readonly", width=18
         )
-        self.divisibility_combo.grid(row=2, column=2, sticky="ew")
+        self.divisibility_combo.pack(anchor="w", fill="x", pady=(3, 8))
 
-        ttk.Label(input_card, text="Custom aspect ratio (if selected)", style="Card.TLabel").grid(
-            row=3, column=0, sticky="w", pady=(12, 0)
+        ttk.Label(input_card, text="Custom aspect ratio", style="Card.TLabel").pack(
+            anchor="w"
         )
         self.custom_ratio_entry = ttk.Entry(
-            input_card, textvariable=self.custom_target_ratio, width=16, state="disabled"
+            input_card, textvariable=self.custom_target_ratio, width=20,
+            state="disabled"
         )
-        self.custom_ratio_entry.grid(row=4, column=0, sticky="ew", padx=(0, 12))
+        self.custom_ratio_entry.pack(anchor="w", fill="x", pady=(3, 0))
 
-        ttk.Label(
-            input_card,
-            text="Example: 1.2 MP • 16:9 • divisible by 32",
-            style="Card.TLabel",
-            foreground="#64748b",
-        ).grid(row=4, column=1, columnspan=2, sticky="w")
-        for column in range(3):
-            input_card.columnconfigure(column, weight=1)
+        buttons = ttk.Frame(outer)
+        buttons.pack(fill="x", pady=(0, 8))
+        ttk.Button(
+            buttons, text="Calculate", style="Accent.TButton",
+            command=self.calculate
+        ).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ttk.Button(
+            buttons, text="Copy resolution", command=self.copy_result
+        ).pack(side="left", fill="x", expand=True, padx=(6, 0))
 
-        result_card = ttk.Frame(outer, style="Card.TFrame", padding=18)
+        result_card = ttk.Frame(outer, style="Card.TFrame", padding=(18, 16))
         result_card.pack(fill="both", expand=True)
-        ttk.Label(result_card, text="2. Calculated resolution", style="Section.TLabel").pack(anchor="w")
 
-        buttons = ttk.Frame(result_card, style="Card.TFrame")
-        buttons.pack(fill="x", pady=(12, 8))
-        ttk.Button(buttons, text="Calculate", style="Accent.TButton", command=self.calculate).pack(
-            side="left"
+        self.result_value = ttk.Label(
+            result_card, text="—", style="Value.TLabel"
         )
-        ttk.Button(buttons, text="Copy resolution", command=self.copy_result).pack(
-            side="left", padx=(8, 0)
+        self.result_value.pack(anchor="w", pady=(0, 2))
+        ttk.Label(
+            result_card, text="Width × Height (pixels)", style="Card.TLabel"
+        ).pack(anchor="w")
+
+        self.actual_mp_value = ttk.Label(
+            result_card, text="Actual size: —", style="Card.TLabel"
         )
-        ttk.Button(buttons, text="Reset", command=self.reset).pack(side="right")
-
-        self.result_value = ttk.Label(result_card, text="—", style="Value.TLabel")
-        self.result_value.pack(anchor="w", pady=(14, 0))
-        ttk.Label(result_card, text="Width × Height (pixels)", style="Card.TLabel").pack(anchor="w")
-
-        self.actual_mp_value = ttk.Label(result_card, text="Actual size: —", style="Card.TLabel")
-        self.actual_mp_value.pack(anchor="w", pady=(14, 0))
-        self.ratio_value = ttk.Label(result_card, text="Aspect ratio: —", style="Card.TLabel")
-        self.ratio_value.pack(anchor="w", pady=(5, 0))
+        self.actual_mp_value.pack(anchor="w", pady=(16, 0))
+        self.ratio_value = ttk.Label(
+            result_card, text="Aspect ratio: —", style="Card.TLabel"
+        )
+        self.ratio_value.pack(anchor="w", pady=(7, 0))
         self.divisibility_value = ttk.Label(
             result_card, text="Divisibility: —", style="Card.TLabel"
         )
-        self.divisibility_value.pack(anchor="w", pady=(5, 0))
+        self.divisibility_value.pack(anchor="w", pady=(7, 0))
         self.difference_value = ttk.Label(
             result_card, text="Difference from target: —", style="Card.TLabel"
         )
-        self.difference_value.pack(anchor="w", pady=(5, 0))
-
+        self.difference_value.pack(anchor="w", pady=(7, 0))
         self.status_value = ttk.Label(
-            result_card, text="Enter a target megapixel size to calculate.", style="Card.TLabel"
+            result_card, text="Enter a target megapixel size to calculate.",
+            style="Card.TLabel", wraplength=500, justify="left"
         )
-        self.status_value.pack(anchor="w", pady=(12, 0))
-
-        ttk.Label(
-            outer, text="Works offline • No image files are uploaded or modified",
-            style="Subtitle.TLabel"
-        ).pack(anchor="center", pady=(12, 0))
+        self.status_value.pack(anchor="w", pady=(16, 0))
 
         self.mp_entry.bind("<KeyRelease>", lambda _event: self.calculate())
         self.custom_ratio_entry.bind("<KeyRelease>", lambda _event: self.calculate())
         self.mp_entry.bind("<Return>", lambda _event: self.calculate())
         self.custom_ratio_entry.bind("<Return>", lambda _event: self.calculate())
-        self.divisibility_combo.bind("<<ComboboxSelected>>", lambda _event: self.calculate())
+        self.divisibility_combo.bind(
+            "<<ComboboxSelected>>", lambda _event: self.calculate()
+        )
 
     # ------------------------------------------------------------------
     # Stage 1 image workspace: loading, display and source information.
