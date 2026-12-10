@@ -1503,7 +1503,7 @@ class PixelCalculatorApp:
             if point and r["x"] <= point[0] < r["x"] + r["width"] and r["y"] <= point[1] < r["y"] + r["height"]:
                 self.resolution_selection_drag_offset = (point[0] - r["x"], point[1] - r["y"])
             return "break"
-        if self.image_workflow != "canvas" or self.current_image is None:
+        if self.current_image is None:
             return "break"
         point = self._canvas_to_image_point(event.x, event.y)
         if point is None:
@@ -1543,8 +1543,7 @@ class PixelCalculatorApp:
                     self._redraw_preview()
             return "break"
         if (
-            self.image_workflow != "canvas"
-            or self.selection_tool.get() == "Polygonal Lasso"
+            self.selection_tool.get() == "Polygonal Lasso"
             or self.selection_start_image is None
         ):
             return "break"
@@ -1583,7 +1582,7 @@ class PixelCalculatorApp:
         if self.pending_resolution_selection is not None:
             self.resolution_selection_drag_offset = None
             return "break"
-        if self.image_workflow != "canvas":
+        if self.current_image is None:
             return "break"
         tool = self.selection_tool.get()
         if tool == "Polygonal Lasso" or self.selection_start_image is None:
@@ -1611,7 +1610,7 @@ class PixelCalculatorApp:
 
     def _selection_mouse_move(self, event) -> None:
         if (
-            self.image_workflow == "canvas"
+            self.current_image is not None
             and self.selection_tool.get() == "Polygonal Lasso"
             and self.polygon_active and self.active_image_points
         ):
