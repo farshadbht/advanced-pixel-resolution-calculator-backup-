@@ -226,6 +226,25 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertEqual(self.app.current_image.getpixel((5, 5)), (255, 0, 0))
         self.assertEqual(self.app.current_image.getpixel((20, 20)), (255, 255, 255))
 
+    def test_add_and_subtract_selection_modes(self):
+        self.app.current_image = Image.new("RGB", (40, 30), "white")
+        self.app._create_selection("Rectangle", [(2, 2), (10, 10)])
+        self.app.selection_mode.set("Add")
+        self.app._create_selection("Rectangle", [(20, 2), (28, 10)])
+        self.assertEqual(self.app.selection_mask.getpixel((5, 5)), 255)
+        self.assertEqual(self.app.selection_mask.getpixel((24, 5)), 255)
+        self.app.selection_mode.set("Subtract")
+        self.app._create_selection("Rectangle", [(4, 4), (8, 8)])
+        self.assertEqual(self.app.selection_mask.getpixel((5, 5)), 0)
+        self.assertEqual(self.app.selection_mask.getpixel((24, 5)), 255)
+
+    def test_magic_wand_selects_connected_similar_pixels(self):
+        self.app.current_image = Image.new("RGB", (30, 20), "white")
+        ImageDraw.Draw(self.app.current_image).rectangle((2, 2, 10, 10), fill="red")
+        self.app._magic_wand_select((5, 5))
+        self.assertEqual(self.app.selection_mask.getpixel((5, 5)), 255)
+        self.assertEqual(self.app.selection_mask.getpixel((20, 15)), 0)
+
     def test_select_all_and_resolution_selection_confirmation(self):
         self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
         self.app.select_all()
