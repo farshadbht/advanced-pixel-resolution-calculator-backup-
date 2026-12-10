@@ -498,6 +498,7 @@ class PixelCalculatorApp:
         edit_menu.add_command(label="Paste", accelerator="Ctrl+V", command=self.paste_selection)
         edit_menu.add_command(label="Delete", accelerator="Del", command=self.delete_selection)
         edit_menu.add_separator()
+        edit_menu.add_command(label="Resize selection…", command=self.resize_selection)
         edit_menu.add_command(label="Rotate left", command=lambda: self.transform_selection(90))
         edit_menu.add_command(label="Rotate right", command=lambda: self.transform_selection(-90))
         bar.add_cascade(label="Edit", menu=edit_menu)
@@ -2449,6 +2450,8 @@ class PixelCalculatorApp:
             for x in range(source.width):
                 if pixels[x, y] == marker:
                     mp[x, y] = 255
+        if self.selection_mask is not None and self.selection_mode.get() != "Replace":
+            mask = ImageChops.lighter(self.selection_mask, mask) if self.selection_mode.get() == "Add" else ImageChops.subtract(self.selection_mask, mask)
         self.selection_mask = mask
         self._create_selection_summary_from_mask("Magic Wand")
         self._redraw_preview()
@@ -2539,6 +2542,67 @@ class PixelCalculatorApp:
         base.alpha_composite(cutout, (x, y))
         self.current_image = base.convert("RGB") if self.current_image.mode != "RGBA" else base
         self._redraw_preview()
+
+
+    def resize_selection(self) -> None:
+        result = self._selection_cutout()
+        if result is None:
+            self.image_status.set("Select an area before resizing.")
+            return
+        cutout, bounds = result
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Resize selection")
+        dialog.geometry("300x180")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=16)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Width (pixels)").grid(row=0, column=0, sticky="w")
+        ttk.Label(body, text="Height (pixels)").grid(row=0, column=1, sticky="w")
+        width_var = tk.StringVar(value=str(cutout.width))
+        height_var = tk.StringVar(value=str(cutout.height))
+        width_entry = ttk.Entry(body, textvariable=width_var, width=12)
+        height_entry = ttk.Entry(body, textvariable=height_var, width=12)
+        width_entry.grid(row=1, column=0, padx=(0, 8), pady=5)
+        height_entry.grid(row=1, column=1, pady=5)
+
+        def apply() -> None:
+            try:
+                width, height = int(width_var.get()), int(height_var.get())
+                if width <= 0 or height <= 0 or width * height > MAX_OUTPUT_PIXELS:
+                    raise ValueError("Enter positive dimensions within the 100 MP limit.")
+            except ValueError as error:
+                messagebox.showerror("Invalid dimensions", str(error), parent=dialog)
+                return
+            self._push_undo()
+            scaled = cutout.resize((width, height), Image.Resampling.LANCZOS)
+            scaled_mask = self.selection_mask.crop(bounds).resize(
+                (width, height), Image.Resampling.NEAREST
+            )
+            base = self.current_image.convert("RGBA")
+            white = Image.new("RGBA", self.current_image.size, (255, 255, 255, 255))
+            base.paste(white, (0, 0), self.selection_mask)
+            cx = (bounds[0] + bounds[2]) // 2
+            cy = (bounds[1] + bounds[3]) // 2
+            x = max(0, min(self.current_image.width - width, cx - width // 2))
+            y = max(0, min(self.current_image.height - height, cy - height // 2))
+            base.alpha_composite(scaled, (x, y))
+            self.current_image = base.convert("RGB")
+            new_mask = Image.new("L", self.current_image.size, 0)
+            new_mask.paste(scaled_mask, (x, y))
+            self.selection_mask = new_mask
+            dialog.destroy()
+            self._create_selection_summary_from_mask("Resized")
+            self._redraw_preview()
+
+        buttons = ttk.Frame(body)
+        buttons.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Resize", command=apply).pack(side="right", padx=(0, 6))
+        width_entry.focus_set()
+        width_entry.bind("<Return>", lambda _event: apply())
+        height_entry.bind("<Return>", lambda _event: apply())
 
     def transform_selection(self, degrees: int) -> None:
         result = self._selection_cutout()
