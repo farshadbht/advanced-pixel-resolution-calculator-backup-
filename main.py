@@ -1609,7 +1609,7 @@ class PixelCalculatorApp:
             bounds = self.selection_mask.getbbox()
             if bounds is not None:
                 x1, y1 = self._image_to_canvas_point((bounds[0], bounds[1]))
-                x2, _y2 = self._image_to_canvas_point((bounds[2], bounds[3]))
+                x2, y2 = self._image_to_canvas_point((bounds[2], bounds[3]))
                 handle = ((x1 + x2) / 2, y1 - 18)
                 if math.hypot(canvas_point[0] - handle[0], canvas_point[1] - handle[1]) <= 9:
                     cx = (bounds[0] + bounds[2]) / 2
