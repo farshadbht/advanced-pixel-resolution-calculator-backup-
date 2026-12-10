@@ -831,7 +831,10 @@ class PixelCalculatorApp:
     # Existing calculator tab — workflow and calculation behavior kept.
     # ------------------------------------------------------------------
     def _build_calculator_tab(self) -> None:
-        """Build a compact, fixed-size calculator matching the reference layout."""
+        """Build a compact, fixed-size calculator matching the reference layout.
+
+        The title is intentionally kept only in the native window title bar.
+        """
         outer = ttk.Frame(self.calculator_tab, padding=(28, 22))
         outer.pack(fill="both", expand=True)
 
