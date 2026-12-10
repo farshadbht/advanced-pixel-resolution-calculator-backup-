@@ -475,6 +475,9 @@ class PixelCalculatorApp:
         self.selection_rotation_origin = None
         self.selection_rotation_current_angle = 0.0
         self.selection_rotation_current_point = None
+        self.selection_resize_origin = None
+        self.selection_resize_preview = None
+        self.selection_resize_dimensions = None
 
         self._configure_style()
         self._build_interface()
@@ -1497,6 +1500,11 @@ class PixelCalculatorApp:
                 handle_x - 5, handle_y - 5, handle_x + 5, handle_y + 5,
                 fill="#ffffff", outline=color, width=2, tags=("rotation_handle",)
             )
+            for hx, hy in ((x1, y1), (x2, y1), (x1, y2), (x2, y2)):
+                self.preview_canvas.create_rectangle(
+                    hx - 4, hy - 4, hx + 4, hy + 4,
+                    fill="#ffffff", outline=color, width=2, tags=("resize_handle",)
+                )
 
     def _draw_live_selection(self) -> None:
         color = self._theme_colors()["selection"]
@@ -1536,6 +1544,14 @@ class PixelCalculatorApp:
             x, y = self._image_to_canvas_point(self.active_image_points[0])
             self.preview_canvas.create_oval(
                 x - 4, y - 4, x + 4, y + 4, outline=color, width=2, tags=("live",)
+            )
+        if getattr(self, "selection_resize_preview", None) is not None:
+            x1, y1, x2, y2 = self.selection_resize_preview
+            self.preview_canvas.create_rectangle(
+                x1, y1, x2, y2, outline="#ffffff", width=3, dash=(5, 3), tags=("resize_preview",)
+            )
+            self.preview_canvas.create_rectangle(
+                x1, y1, x2, y2, outline=color, width=1, dash=(5, 3), tags=("resize_preview",)
             )
         if (
             getattr(self, "selection_rotation_origin", None) is not None
@@ -1607,6 +1623,18 @@ class PixelCalculatorApp:
                     self.selection_rotation_current_point = canvas_point
                     self.image_status.set("Drag the rotation handle to rotate the selection; release to apply.")
                     return "break"
+                corners = ((x1, y1), (x2, y1), (x1, y2), (x2, y2))
+                for hx, hy in corners:
+                    if math.hypot(canvas_point[0] - hx, canvas_point[1] - hy) <= 9:
+                        center = ((x1 + x2) / 2, (y1 + y2) / 2)
+                        self.selection_resize_origin = (
+                            center, bounds[2] - bounds[0], bounds[3] - bounds[1],
+                            abs(x2 - x1) / 2, abs(y2 - y1) / 2,
+                            self.selection_mask.copy(),
+                        )
+                        self.selection_resize_preview = (x1, y1, x2, y2)
+                        self.image_status.set("Drag a corner handle to resize proportionally; release to apply.")
+                        return "break"
         point = self._canvas_to_image_point(event.x, event.y)
         if point is None:
             return "break"
@@ -1656,6 +1684,23 @@ class PixelCalculatorApp:
                     r["x"] = max(0, min(self.current_image.width-r["width"], point[0]-ox))
                     r["y"] = max(0, min(self.current_image.height-r["height"], point[1]-oy))
                     self._redraw_preview()
+            return "break"
+        if getattr(self, "selection_resize_origin", None) is not None:
+            point = self._event_canvas_point(event)
+            center, start_width, start_height, half_width, half_height, _mask = self.selection_resize_origin
+            scale_x = abs(point[0] - center[0]) / max(1.0, half_width)
+            scale_y = abs(point[1] - center[1]) / max(1.0, half_height)
+            factor = max(0.02, scale_x, scale_y)
+            width = max(1, int(round(start_width * factor)))
+            height = max(1, int(round(start_height * factor)))
+            display_half_width = width * self.preview_scale / 2
+            display_half_height = height * self.preview_scale / 2
+            self.selection_resize_preview = (
+                center[0] - display_half_width, center[1] - display_half_height,
+                center[0] + display_half_width, center[1] + display_half_height,
+            )
+            self.selection_resize_dimensions = (width, height)
+            self._redraw_preview()
             return "break"
         if getattr(self, "selection_rotation_origin", None) is not None:
             point = self._event_canvas_point(event)
@@ -1720,6 +1765,23 @@ class PixelCalculatorApp:
             self.resolution_selection_drag_offset = None
             return "break"
         if self.current_image is None:
+            return "break"
+        if getattr(self, "selection_resize_origin", None) is not None:
+            _center, _start_width, _start_height, _half_width, _half_height, original_mask = self.selection_resize_origin
+            dimensions = getattr(self, "selection_resize_dimensions", None)
+            self.selection_resize_origin = None
+            self.selection_resize_preview = None
+            self.selection_resize_dimensions = None
+            if dimensions is not None:
+                self._push_undo()
+                self.current_image, self.selection_mask = resize_selected_region(
+                    self.current_image, original_mask, dimensions[0], dimensions[1]
+                )
+                self._create_selection_summary_from_mask("Resized")
+                self.image_status.set(
+                    f"Selection resized to {dimensions[0]:,} × {dimensions[1]:,} px; canvas expanded if needed."
+                )
+            self._redraw_preview()
             return "break"
         if getattr(self, "selection_rotation_origin", None) is not None:
             degrees = float(getattr(self, "selection_rotation_current_angle", 0.0))
