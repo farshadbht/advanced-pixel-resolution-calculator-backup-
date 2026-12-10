@@ -1499,7 +1499,11 @@ class PixelCalculatorApp:
             return "break"
         canvas_point = self._event_canvas_point(event)
 
-        if self.selection_mask is not None and self.selection_mask.getpixel(point) > 0:
+        if (
+            self.selection_mode.get() == "Replace"
+            and self.selection_mask is not None
+            and self.selection_mask.getpixel(point) > 0
+        ):
             bounds = self.selection_mask.getbbox()
             if bounds is not None:
                 self.selection_move_offset = (point[0] - bounds[0], point[1] - bounds[1])
