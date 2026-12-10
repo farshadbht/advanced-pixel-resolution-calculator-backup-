@@ -401,6 +401,8 @@ class PixelCalculatorApp:
         # mask stays accurate regardless of preview zoom or window size.
         self.selection_tool = tk.StringVar(value="Rectangle")
         self.selection_mask = None
+        self.pending_resolution_selection = None
+        self.resolution_selection_drag_offset = None
         self.preview_geometry = None
         self.selection_start_image = None
         self.selection_start_canvas = None
