@@ -420,6 +420,12 @@ class PixelCalculatorApp:
         self.edit_clipboard = None
         self.paint_last_point = None
         self.paint_history_limit = 30
+        self.selection_mode = tk.StringVar(value="Replace")
+        self.selection_move_offset = None
+        self.selection_move_origin = None
+        self.selection_move_cutout = None
+        self.selection_move_original_mask = None
+        self.selection_move_position = None
 
         self._configure_style()
         self._build_interface()
@@ -1030,6 +1036,11 @@ class PixelCalculatorApp:
         ttk.Button(
             self.selection_toolbar, text="Invert", command=self.invert_selection
         ).pack(side="left", padx=4)
+        self.selection_mode_combo = ttk.Combobox(
+            self.selection_toolbar, textvariable=self.selection_mode,
+            values=("Replace", "Add", "Subtract"), state="readonly", width=9
+        )
+        self.selection_mode_combo.pack(side="left", padx=4)
         ttk.Button(
             self.selection_toolbar, text="Clear selection", command=self.clear_selection
         ).pack(side="left", padx=4)
@@ -1652,6 +1663,11 @@ class PixelCalculatorApp:
         if bounds is None:
             self.image_status.set("The selection is empty. Please try again.")
             return
+        if self.selection_mask is not None and self.selection_mode.get() != "Replace":
+            if self.selection_mode.get() == "Add":
+                mask = ImageChops.lighter(self.selection_mask, mask)
+            else:
+                mask = ImageChops.subtract(self.selection_mask, mask)
         self.selection_mask = mask
         selected_pixels = sum(mask.histogram()[1:])
         total_pixels = self.current_image.width * self.current_image.height
