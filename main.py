@@ -1160,7 +1160,7 @@ class PixelCalculatorApp:
         self.preview_canvas.configure(scrollregion=(0, 0, width, height))
         self.preview_canvas.create_text(
             width // 2, height // 2,
-            text="Your image preview will appear here\n\nBrowse for an image or drag one into this area",
+            text="Your image preview will appear here\n\nChoose File > Open, or drag an image into this area",
             fill=self._theme_colors()["preview_text"],
             font=("Segoe UI", 13),
             justify="center",
@@ -1728,11 +1728,7 @@ class PixelCalculatorApp:
             self.output_summary.set("No output preview generated yet.")
 
         self._draw_preview_placeholder()
-        self.image_status.set(
-            "Source image cleared. The original file remains unchanged."
-            if self.drag_drop_enabled
-            else "Source image cleared. Choose Browse image to load another picture."
-        )
+        self.image_status.set("Image closed. The original file remains unchanged.")
 
     def _draw_output_placeholder(self) -> None:
         if not hasattr(self, "output_canvas"):
