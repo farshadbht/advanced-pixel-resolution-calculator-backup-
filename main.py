@@ -360,6 +360,7 @@ class PixelCalculatorApp:
         # writes to, resizes, or otherwise changes the user's source file.
         self.current_image = None
         self.current_image_path: Path | None = None
+        self.original_image_path: Path | None = None
         self.preview_photo = None
         self.output_image = None
         self.output_photo = None
@@ -609,7 +610,9 @@ class PixelCalculatorApp:
                 messagebox.showerror("Image too large", "The required resize exceeds the safety limit.")
                 return
             self.current_image = self.current_image.resize(new_size, Image.Resampling.LANCZOS)
-            self.image_info_vars["resolution"].set(f"{new_size[0]:,} × {new_size[1]:,} px")
+            self.image_status.set(
+                f"Working image resized to {new_size[0]:,} × {new_size[1]:,} px."
+            )
         self.selection_mask = None
         self.pending_resolution_selection = {"x": (self.current_image.width-width)//2, "y": (self.current_image.height-height)//2, "width": width, "height": height}
         self.root.bind_all("<Return>", self._confirm_resolution_selection)
@@ -1255,6 +1258,7 @@ class PixelCalculatorApp:
         self.pending_resolution_selection = None
         self._unbind_resolution_selection_keys()
         self.current_image_path = path.resolve()
+        self.original_image_path = path.resolve()
         self.preview_zoom = 1.0
         self.selection_mask = None
         self._discard_active_selection_gesture()
@@ -2382,8 +2386,8 @@ class PixelCalculatorApp:
         if tool == "Magic Wand":
             self._magic_wand_select(point)
         elif tool == "Color Picker":
-            pixel = self.current_image.getpixel(point)
-            self.brush_color = "#%02x%02x%02x" % tuple(pixel[:3])
+            pixel = self.current_image.convert("RGB").getpixel(point)
+            self.brush_color = "#%02x%02x%02x" % pixel
             self.image_status.set(f"Picked color {self.brush_color}")
         elif tool == "Fill":
             self._push_undo()
@@ -2623,10 +2627,12 @@ class PixelCalculatorApp:
         self._redraw_preview()
 
     def save_image(self) -> None:
+        # Never overwrite the original file that was opened. The first Save
+        # always creates a separate edited copy; later Saves update that copy.
         if self.current_image is None:
             self.image_status.set("Open an image before saving.")
             return
-        if self.current_image_path is None:
+        if self.current_image_path is None or self.current_image_path == self.original_image_path:
             self.save_image_as()
             return
         self._save_image_to(self.current_image_path)
@@ -2649,7 +2655,7 @@ class PixelCalculatorApp:
                 image = image.convert("RGB")
             image.save(path)
             self.current_image_path = path.resolve()
-            self.image_status.set(f"Saved {path.name}")
+            self.image_status.set(f"Saved edited copy: {path.name}")
         except (OSError, ValueError) as error:
             messagebox.showerror("Could not save image", str(error))
 
