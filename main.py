@@ -1605,8 +1605,8 @@ class PixelCalculatorApp:
                     )
                     self.selection_rotation_current_angle = 0.0
                     self.selection_rotation_current_point = canvas_point
-                        self.image_status.set("Drag the rotation handle to rotate the selection; release to apply.")
-                        return "break"
+                    self.image_status.set("Drag the rotation handle to rotate the selection; release to apply.")
+                    return "break"
         point = self._canvas_to_image_point(event.x, event.y)
         if point is None:
             return "break"
