@@ -1507,10 +1507,10 @@ class PixelCalculatorApp:
             and getattr(self, "selection_rotation_current_point", None) is not None
         ):
             cx, cy, _start = self.selection_rotation_origin
-            center = self._image_to_canvas_point((int(cx), int(cy)))
-            pointer = self._image_to_canvas_point(self.selection_rotation_current_point)
+            pointer = self.selection_rotation_current_point
             self.preview_canvas.create_line(
-                *center, *pointer, fill=color, width=2, tags=("rotation_preview",)
+                cx, cy, pointer[0], pointer[1],
+                fill=color, width=2, tags=("rotation_preview",)
             )
 
     def _update_selection_tool_styles(self) -> None:
@@ -1563,13 +1563,13 @@ class PixelCalculatorApp:
                 if math.hypot(canvas_point[0] - handle[0], canvas_point[1] - handle[1]) <= 9:
                     cx = (bounds[0] + bounds[2]) / 2
                     cy = (bounds[1] + bounds[3]) / 2
-                    point = self._canvas_to_image_point(event.x, event.y)
-                    if point is not None:
-                        self.selection_rotation_origin = (
-                            cx, cy, math.atan2(point[1] - cy, point[0] - cx)
-                        )
-                        self.selection_rotation_current_angle = 0.0
-                        self.selection_rotation_current_point = point
+                    center = self._image_to_canvas_point((int(cx), int(cy)))
+                    self.selection_rotation_origin = (
+                        center[0], center[1],
+                        math.atan2(canvas_point[1] - center[1], canvas_point[0] - center[0]),
+                    )
+                    self.selection_rotation_current_angle = 0.0
+                    self.selection_rotation_current_point = canvas_point
                         self.image_status.set("Drag the rotation handle to rotate the selection; release to apply.")
                         return "break"
         point = self._canvas_to_image_point(event.x, event.y)
@@ -1623,13 +1623,12 @@ class PixelCalculatorApp:
                     self._redraw_preview()
             return "break"
         if getattr(self, "selection_rotation_origin", None) is not None:
-            point = self._canvas_to_image_point(event.x, event.y)
-            if point is not None:
-                cx, cy, start_angle = self.selection_rotation_origin
-                current_angle = math.atan2(point[1] - cy, point[0] - cx)
-                self.selection_rotation_current_angle = math.degrees(current_angle - start_angle)
-                self.selection_rotation_current_point = point
-                self._redraw_preview()
+            point = self._event_canvas_point(event)
+            cx, cy, start_angle = self.selection_rotation_origin
+            current_angle = math.atan2(point[1] - cy, point[0] - cx)
+            self.selection_rotation_current_angle = math.degrees(current_angle - start_angle)
+            self.selection_rotation_current_point = point
+            self._redraw_preview()
             return "break"
         if self.selection_move_offset is not None:
             point = self._canvas_to_image_point(event.x, event.y)
