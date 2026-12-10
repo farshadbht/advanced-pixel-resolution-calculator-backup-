@@ -460,11 +460,13 @@ class PixelCalculatorApp:
         file_menu.add_command(label="Clear image", command=self.clear_image)
         file_menu.add_separator()
         file_menu.add_command(label="Keyboard shortcuts", command=self.show_shortcuts)
+        file_menu.add_command(label="Back to Home", command=self.return_to_launcher)
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self.root.destroy)
         bar.add_cascade(label="File", menu=file_menu)
         select_menu = tk.Menu(bar, tearoff=False)
         select_menu.add_command(label="Select all", accelerator="Ctrl+A", command=self.select_all)
+        select_menu.add_command(label="Select by Resolution…", command=self.select_by_resolution)
         select_menu.add_separator()
         select_menu.add_command(label="Clear selection", accelerator="Esc", command=self.clear_selection)
         bar.add_cascade(label="Select", menu=select_menu)
@@ -481,7 +483,7 @@ class PixelCalculatorApp:
         self.root.bind_all("<Control-O>", lambda _event: self.browse_image())
         self.root.bind_all("<Control-a>", lambda _event: self.select_all())
         self.root.bind_all("<Control-A>", lambda _event: self.select_all())
-        self.root.bind_all("<Escape>", lambda _event: self.clear_selection())
+        self.root.bind_all("<Escape>", self._escape_editor_action)
 
     def show_shortcuts(self) -> None:
         window = tk.Toplevel(self.root)
@@ -500,6 +502,116 @@ class PixelCalculatorApp:
             table.insert("", "end", values=(key, action))
         table.pack(fill="both", expand=True)
         ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(10, 0))
+
+    def return_to_launcher(self) -> None:
+        if self.pending_resolution_selection is not None:
+            self.cancel_resolution_selection()
+        self.root.withdraw()
+        self.show_launcher()
+
+    def select_by_resolution(self) -> None:
+        if self.current_image is None:
+            messagebox.showwarning("No image loaded", "Load an image first.")
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Select by Resolution")
+        dialog.geometry("410x230")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=16)
+        body.pack(fill="both", expand=True)
+        ratio = tk.StringVar(value="16:9")
+        size = tk.StringVar()
+        ttk.Label(body, text="Aspect ratio").grid(row=0, column=0)
+        ratios = ttk.Combobox(body, textvariable=ratio, values=list(ASPECT_RATIOS), state="readonly")
+        ratios.grid(row=1, column=0, padx=(0, 10))
+        ttk.Label(body, text="Resolution").grid(row=0, column=1)
+        sizes = ttk.Combobox(body, textvariable=size, state="readonly")
+        sizes.grid(row=1, column=1)
+        def refresh(_event=None):
+            choices = [f"{w} × {h}" for w, h in ASPECT_RATIOS[ratio.get()]]
+            sizes.configure(values=choices)
+            size.set(choices[0])
+        ratios.bind("<<ComboboxSelected>>", refresh)
+        refresh()
+        def begin():
+            try:
+                w, h = [int(v.strip()) for v in size.get().replace(",", "").split("×")]
+            except ValueError:
+                return
+            dialog.destroy()
+            self._begin_resolution_selection(w, h)
+        ttk.Label(body, text="Drag to position. Enter confirms; Esc cancels.").grid(row=2, column=0, columnspan=2, pady=14)
+        ttk.Button(body, text="Cancel", command=dialog.destroy).grid(row=3, column=0)
+        ttk.Button(body, text="Preview selection", command=begin).grid(row=3, column=1)
+
+    def _begin_resolution_selection(self, width: int, height: int) -> None:
+        if self.current_image is None:
+            return
+        iw, ih = self.current_image.size
+        if width > iw or height > ih:
+            if not messagebox.askyesno("Image too small", "Resize the entire image proportionally just enough to fit the requested selection?"):
+                return
+            scale = max(width / iw, height / ih)
+            new_size = (max(width, math.ceil(iw * scale)), max(height, math.ceil(ih * scale)))
+            if new_size[0] * new_size[1] > MAX_OUTPUT_PIXELS:
+                messagebox.showerror("Image too large", "The required resize exceeds the safety limit.")
+                return
+            self.current_image = self.current_image.resize(new_size, Image.Resampling.LANCZOS)
+            self.image_info_vars["resolution"].set(f"{new_size[0]:,} × {new_size[1]:,} px")
+        self.selection_mask = None
+        self.pending_resolution_selection = {"x": (self.current_image.width-width)//2, "y": (self.current_image.height-height)//2, "width": width, "height": height}
+        self.root.bind_all("<Return>", self._confirm_resolution_selection)
+        self.root.bind_all("<Left>", lambda e: self._move_resolution_selection(-1, 0))
+        self.root.bind_all("<Right>", lambda e: self._move_resolution_selection(1, 0))
+        self.root.bind_all("<Up>", lambda e: self._move_resolution_selection(0, -1))
+        self.root.bind_all("<Down>", lambda e: self._move_resolution_selection(0, 1))
+        self._redraw_preview()
+        self.image_status.set(f"Previewing {width} × {height}. Enter confirms; Esc cancels.")
+
+    def _move_resolution_selection(self, dx: int, dy: int) -> str:
+        r = self.pending_resolution_selection
+        if r is not None:
+            r["x"] = max(0, min(self.current_image.width-r["width"], r["x"]+dx))
+            r["y"] = max(0, min(self.current_image.height-r["height"], r["y"]+dy))
+            self._redraw_preview()
+        return "break"
+
+    def _confirm_resolution_selection(self, _event=None) -> str:
+        r = self.pending_resolution_selection
+        if r is None:
+            return "break"
+        mask = Image.new("L", self.current_image.size, 0)
+        ImageDraw.Draw(mask).rectangle((r["x"], r["y"], r["x"]+r["width"]-1, r["y"]+r["height"]-1), fill=255)
+        self.pending_resolution_selection = None
+        self._unbind_resolution_selection_keys()
+        self.selection_mask = mask
+        self._create_selection_summary_from_mask("Resolution")
+        self._redraw_preview()
+        return "break"
+
+    def _create_selection_summary_from_mask(self, label: str) -> None:
+        bounds = self.selection_mask.getbbox()
+        width, height = bounds[2]-bounds[0], bounds[3]-bounds[1]
+        self.selection_summary.set(f"{label}: {width} × {height} px")
+        self.clear_selection_button.configure(state="normal")
+        self.import_selection_button.configure(state="normal")
+
+    def cancel_resolution_selection(self) -> None:
+        self.pending_resolution_selection = None
+        self._unbind_resolution_selection_keys()
+        self._redraw_preview()
+
+    def _unbind_resolution_selection_keys(self) -> None:
+        for key in ("<Return>", "<Left>", "<Right>", "<Up>", "<Down>"):
+            self.root.unbind_all(key)
+
+    def _escape_editor_action(self, _event=None) -> str:
+        if self.pending_resolution_selection is not None:
+            self.cancel_resolution_selection()
+        else:
+            self.clear_selection()
+        return "break"
 
     def select_all(self) -> None:
         if self.current_image is None or Image is None:
