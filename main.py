@@ -1670,6 +1670,13 @@ class PixelCalculatorApp:
             self.preview_canvas.create_rectangle(*p1, *p2, outline="#ffffff", width=3, dash=(5, 3), tags=("live",))
             self.preview_canvas.create_rectangle(*p1, *p2, outline="#111111", width=1, dash=(5, 3), tags=("live",))
             return
+        if self.pending_resolution_selection is not None:
+            r = self.pending_resolution_selection
+            p1 = self._image_to_canvas_point((r["x"], r["y"]))
+            p2 = self._image_to_canvas_point((r["x"] + r["width"], r["y"] + r["height"]))
+            self.preview_canvas.create_rectangle(*p1, *p2, outline="#ffffff", width=3, dash=(5, 3), tags=("live",))
+            self.preview_canvas.create_rectangle(*p1, *p2, outline="#111111", width=1, dash=(5, 3), tags=("live",))
+            return
         if self.selection_tool.get() == "Rectangle" and self.selection_start_canvas:
             end = self.selection_drag_current or self.selection_start_canvas
             self.preview_canvas.create_rectangle(
