@@ -326,6 +326,15 @@ def compose_canvas_layers(
 
 
 
+def create_blank_canvas_image(width: int, height: int):
+    """Create a white RGB document after validating its pixel dimensions."""
+    if Image is None:
+        raise RuntimeError("Pillow is required to create a canvas.")
+    if width <= 0 or height <= 0 or width * height > MAX_OUTPUT_PIXELS:
+        raise ValueError("Canvas dimensions must be positive and within the 100 MP limit.")
+    return Image.new("RGB", (width, height), "white")
+
+
 def build_root() -> tuple[tk.Tk, bool]:
     """Create a Tk root and enable native drag-and-drop when available."""
     if DND_AVAILABLE and TkinterDnD is not None:
@@ -1912,7 +1921,7 @@ class PixelCalculatorApp:
                 messagebox.showerror("Invalid canvas size", str(error), parent=dialog)
                 return
             self._push_undo()
-            self.current_image = Image.new("RGB", (width, height), "white")
+            self.current_image = create_blank_canvas_image(width, height)
             self.current_image_path = None
             self.original_image_path = None
             self.selection_mask = None
