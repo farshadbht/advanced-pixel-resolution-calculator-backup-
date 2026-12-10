@@ -326,6 +326,41 @@ def compose_canvas_layers(
 
 
 
+def resize_selected_region(source_image, selection_mask, width: int, height: int):
+    """Resize a selected cutout around its center, expanding the white document when needed."""
+    if Image is None or ImageChops is None:
+        raise RuntimeError("Pillow is required to resize a selection.")
+    if selection_mask.size != source_image.size:
+        raise ValueError("The selection mask must match the source image.")
+    if width <= 0 or height <= 0 or width * height > MAX_OUTPUT_PIXELS:
+        raise ValueError("Selection dimensions must be positive and within the 100 MP limit.")
+    cutout, bounds = extract_selected_object(source_image, selection_mask)
+    scaled = cutout.resize((width, height), Image.Resampling.LANCZOS)
+    scaled_mask = selection_mask.crop(bounds).resize((width, height), Image.Resampling.NEAREST)
+    center_x = (bounds[0] + bounds[2]) / 2
+    center_y = (bounds[1] + bounds[3]) / 2
+    x = int(round(center_x - width / 2))
+    y = int(round(center_y - height / 2))
+
+    base = source_image.convert("RGBA")
+    white = Image.new("RGBA", source_image.size, (255, 255, 255, 255))
+    base.paste(white, (0, 0), selection_mask)
+    left, top = min(0, x), min(0, y)
+    right = max(base.width, x + width)
+    bottom = max(base.height, y + height)
+    if (left, top, right, bottom) != (0, 0, base.width, base.height):
+        expanded = Image.new("RGBA", (right - left, bottom - top), (255, 255, 255, 255))
+        expanded.alpha_composite(base, (-left, -top))
+        base = expanded
+        x -= left
+        y -= top
+    base.alpha_composite(scaled, (x, y))
+    result = base.convert("RGB")
+    new_mask = Image.new("L", result.size, 0)
+    new_mask.paste(scaled_mask, (x, y))
+    return result, new_mask
+
+
 def create_blank_canvas_image(width: int, height: int):
     """Create a white RGB document after validating its pixel dimensions."""
     if Image is None:
@@ -2689,22 +2724,9 @@ class PixelCalculatorApp:
                 messagebox.showerror("Invalid dimensions", str(error), parent=dialog)
                 return
             self._push_undo()
-            scaled = cutout.resize((width, height), Image.Resampling.LANCZOS)
-            scaled_mask = self.selection_mask.crop(bounds).resize(
-                (width, height), Image.Resampling.NEAREST
+            self.current_image, self.selection_mask = resize_selected_region(
+                self.current_image, self.selection_mask, width, height
             )
-            base = self.current_image.convert("RGBA")
-            white = Image.new("RGBA", self.current_image.size, (255, 255, 255, 255))
-            base.paste(white, (0, 0), self.selection_mask)
-            cx = (bounds[0] + bounds[2]) // 2
-            cy = (bounds[1] + bounds[3]) // 2
-            x = max(0, min(self.current_image.width - width, cx - width // 2))
-            y = max(0, min(self.current_image.height - height, cy - height // 2))
-            base.alpha_composite(scaled, (x, y))
-            self.current_image = base.convert("RGB")
-            new_mask = Image.new("L", self.current_image.size, 0)
-            new_mask.paste(scaled_mask, (x, y))
-            self.selection_mask = new_mask
             dialog.destroy()
             self._create_selection_summary_from_mask("Resized")
             self._redraw_preview()
