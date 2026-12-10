@@ -678,6 +678,7 @@ class PixelCalculatorApp:
             self.image_status.set("Load an image before selecting it.")
             return
         self._discard_active_selection_gesture()
+        self._push_undo()
         self.selection_mask = Image.new("L", self.current_image.size, 255)
         width, height = self.current_image.size
         self.selection_summary.set(f"Selected entire image: {width:,} × {height:,} px")
