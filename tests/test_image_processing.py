@@ -238,6 +238,14 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertEqual(self.app.selection_mask.getpixel((5, 5)), 0)
         self.assertEqual(self.app.selection_mask.getpixel((24, 5)), 255)
 
+    def test_subtracting_entire_selection_leaves_valid_empty_state(self):
+        self.app.current_image = Image.new("RGB", (20, 20), "white")
+        self.app.select_all()
+        self.app.selection_mode.set("Subtract")
+        self.app._create_selection("Rectangle", [(0, 0), (19, 19)])
+        self.assertIsNone(self.app.selection_mask.getbbox())
+        self.assertEqual(self.app.selection_summary.get(), "No selection")
+
     def test_magic_wand_selects_connected_similar_pixels(self):
         self.app.current_image = Image.new("RGB", (30, 20), "white")
         ImageDraw.Draw(self.app.current_image).rectangle((2, 2, 10, 10), fill="red")
