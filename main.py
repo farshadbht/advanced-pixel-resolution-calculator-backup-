@@ -550,7 +550,7 @@ class PixelCalculatorApp:
         table.heading("action", text="Action")
         table.column("key", width=130, stretch=False)
         table.column("action", width=270)
-        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + A", "Select entire image"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Right-click", "Finish polygon selection")):
+        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + S", "Save edited copy"), ("Ctrl + A", "Select entire image"), ("Ctrl + Z / Y", "Undo / redo"), ("Ctrl + X / C / V", "Cut / copy / paste selection"), ("Delete", "Delete selection and fill white"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Right-click", "Finish polygon selection")):
             table.insert("", "end", values=(key, action))
         table.pack(fill="both", expand=True)
         ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(10, 0))
@@ -999,7 +999,7 @@ class PixelCalculatorApp:
             button.pack(side="left", padx=(0, 4))
             self.paint_tool_buttons[tool] = button
 
-        ttk.Label(ribbon, text="Size").pack(side="left", padx=(8, 3))
+        ttk.Label(ribbon, text="Brush / tolerance").pack(side="left", padx=(8, 3))
         self.paint_brush_spinbox = ttk.Spinbox(
             ribbon, textvariable=self.brush_size, from_=1, to=200, width=5
         )
@@ -1625,9 +1625,12 @@ class PixelCalculatorApp:
         if self.current_image is None:
             return "break"
         if self.selection_move_offset is not None:
-            self._push_undo()
             cutout = self.selection_move_cutout
             original_mask = self.selection_move_original_mask
+            moved_mask = self.selection_mask
+            self.selection_mask = original_mask
+            self._push_undo()
+            self.selection_mask = moved_mask
             x, y = self.selection_move_position
             base = self.current_image.convert("RGBA")
             white = Image.new("RGBA", self.current_image.size, (255, 255, 255, 255))
