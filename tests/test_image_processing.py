@@ -3,6 +3,7 @@ from tkinter import ttk
 import unittest
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -276,6 +277,18 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.app._confirm_resolution_selection()
         self.assertIsNone(self.app.pending_resolution_selection)
         self.assertEqual(self.app.selection_mask.getbbox(), (25, 23, 85, 63))
+
+    def test_cancel_after_oversized_selection_restores_original_image(self):
+        self.app.current_image = Image.new("RGB", (50, 40), (40, 50, 60))
+        original = self.app.current_image.copy()
+        with patch("main.messagebox.askyesno", return_value=True):
+            self.app._begin_resolution_selection(100, 80)
+        self.assertEqual(self.app.current_image.size, (100, 80))
+        self.assertIsNotNone(self.app.resolution_resize_backup)
+        self.app.cancel_resolution_selection()
+        self.assertEqual(self.app.current_image.size, (50, 40))
+        self.assertEqual(list(self.app.current_image.getdata()), list(original.getdata()))
+        self.assertIsNone(self.app.resolution_resize_backup)
 
     def test_resolution_selection_cancel_does_not_change_image(self):
         self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
