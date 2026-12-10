@@ -1277,6 +1277,7 @@ class PixelCalculatorApp:
 
         self.current_image = loaded_copy
         self.pending_resolution_selection = None
+        self.resolution_resize_backup = None
         self._unbind_resolution_selection_keys()
         self.current_image_path = path.resolve()
         self.original_image_path = path.resolve()
