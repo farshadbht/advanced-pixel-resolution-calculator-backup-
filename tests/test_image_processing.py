@@ -221,6 +221,27 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.app.redo_edit()
         self.assertNotEqual(self.app.current_image.getpixel((40, 10)), (255, 255, 255))
 
+    def test_rotate_original_image_without_selection(self):
+        self.app.current_image = Image.new("RGB", (40, 20), "red")
+        self.app.transform_selection(90)
+        self.assertEqual(self.app.current_image.size, (20, 40))
+        self.assertIsNone(self.app.selection_mask)
+        self.app.undo_edit()
+        self.assertEqual(self.app.current_image.size, (40, 20))
+
+    def test_arbitrary_angle_rotation_of_original_image(self):
+        self.app.current_image = Image.new("RGB", (40, 20), "white")
+        self.app.transform_selection(17.5)
+        self.assertGreater(self.app.current_image.width, 40)
+        self.assertGreater(self.app.current_image.height, 20)
+
+    def test_rotated_selection_expands_document_instead_of_clipping(self):
+        self.app.current_image = Image.new("RGB", (40, 30), "white")
+        self.app._create_selection("Rectangle", [(30, 8), (39, 20)])
+        self.app.transform_selection(35)
+        self.assertGreaterEqual(self.app.current_image.width, 40)
+        self.assertIsNone(self.app.selection_mask)
+
     def test_delete_selection_fills_white_and_undo_restores(self):
         self.app.current_image = Image.new("RGB", (50, 40), (10, 20, 30))
         self.app._create_selection("Rectangle", [(5, 5), (20, 20)])
