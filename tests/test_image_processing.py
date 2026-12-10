@@ -257,6 +257,29 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertGreater(self.app.current_image.width, 40)
         self.assertGreater(self.app.current_image.height, 20)
 
+    def test_dragging_selection_rotation_handle_rotates_without_clipping(self):
+        self.app.current_image = Image.new("RGB", (100, 100), "white")
+        ImageDraw.Draw(self.app.current_image).rectangle((85, 20, 99, 80), fill="red")
+        self.app._create_selection("Rectangle", [(85, 20), (99, 80)])
+        self.root.update_idletasks()
+        bounds = self.app.selection_mask.getbbox()
+        x1, y1 = self.app._image_to_canvas_point((bounds[0], bounds[1]))
+        x2, _ = self.app._image_to_canvas_point((bounds[2], bounds[3]))
+        center_x, center_y = self.app._image_to_canvas_point((
+            int((bounds[0] + bounds[2]) / 2),
+            int((bounds[1] + bounds[3]) / 2),
+        ))
+        handle_x, handle_y = (x1 + x2) / 2, y1 - 18
+        down = type("Event", (), {"x": int(handle_x), "y": int(handle_y)})()
+        self.app._selection_mouse_down(down)
+        self.assertIsNotNone(self.app.selection_rotation_origin)
+        drag = type("Event", (), {"x": int(center_x + 30), "y": int(center_y)})()
+        self.app._selection_mouse_drag(drag)
+        self.app._selection_mouse_up(drag)
+        self.assertIsNone(self.app.selection_rotation_origin)
+        self.assertIsNone(self.app.selection_mask)
+        self.assertGreater(self.app.current_image.width, 100)
+
     def test_rotated_selection_expands_document_instead_of_clipping(self):
         self.app.current_image = Image.new("RGB", (40, 30), "white")
         self.app._create_selection("Rectangle", [(30, 8), (39, 20)])
