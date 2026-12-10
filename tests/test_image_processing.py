@@ -133,8 +133,8 @@ class CanvasEditingHelperTests(unittest.TestCase):
         mask = Image.new("L", source.size, 0)
         ImageDraw.Draw(mask).rectangle((30, 10, 39, 19), fill=255)
         result, resized_mask = resize_selected_region(source, mask, 30, 40)
-        self.assertEqual(result.size, (50, 35))
-        self.assertEqual(resized_mask.getbbox(), (20, 0, 50, 35))
+        self.assertEqual(result.size, (50, 40))
+        self.assertEqual(resized_mask.getbbox(), (20, 0, 50, 40))
         self.assertEqual(result.getpixel((49, 17)), (255, 0, 0))
         self.assertEqual(source.size, (40, 30))
 
@@ -268,6 +268,27 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.app.transform_selection(17.5)
         self.assertGreater(self.app.current_image.width, 40)
         self.assertGreater(self.app.current_image.height, 20)
+
+    def test_dragging_selection_corner_resizes_and_expands_canvas(self):
+        self.app.current_image = Image.new("RGB", (100, 100), "white")
+        ImageDraw.Draw(self.app.current_image).rectangle((80, 30, 99, 49), fill="red")
+        self.app._create_selection("Rectangle", [(80, 30), (99, 49)])
+        self.root.update_idletasks()
+        bounds = self.app.selection_mask.getbbox()
+        x2, y2 = self.app._image_to_canvas_point((bounds[2], bounds[3]))
+        center_x, center_y = self.app._image_to_canvas_point((
+            int((bounds[0] + bounds[2]) / 2),
+            int((bounds[1] + bounds[3]) / 2),
+        ))
+        down = type("Event", (), {"x": int(x2), "y": int(y2)})()
+        self.app._selection_mouse_down(down)
+        self.assertIsNotNone(self.app.selection_resize_origin)
+        drag = type("Event", (), {"x": int(center_x + 120), "y": int(center_y + 120)})()
+        self.app._selection_mouse_drag(drag)
+        self.app._selection_mouse_up(drag)
+        self.assertIsNone(self.app.selection_resize_origin)
+        self.assertGreater(self.app.current_image.width, 100)
+        self.assertGreater(self.app.selection_mask.getbbox()[2], 100)
 
     def test_dragging_selection_rotation_handle_rotates_without_clipping(self):
         self.app.current_image = Image.new("RGB", (100, 100), "white")
