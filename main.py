@@ -646,6 +646,11 @@ class PixelCalculatorApp:
 
     def _create_selection_summary_from_mask(self, label: str) -> None:
         bounds = self.selection_mask.getbbox()
+        if bounds is None:
+            self.selection_summary.set("No selection")
+            self.clear_selection_button.configure(state="disabled")
+            self.import_selection_button.configure(state="disabled")
+            return
         width, height = bounds[2]-bounds[0], bounds[3]-bounds[1]
         self.selection_summary.set(f"{label}: {width} × {height} px")
         self.clear_selection_button.configure(state="normal")
