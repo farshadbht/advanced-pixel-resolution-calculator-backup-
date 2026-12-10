@@ -437,6 +437,9 @@ class PixelCalculatorApp:
         self.selection_move_cutout = None
         self.selection_move_original_mask = None
         self.selection_move_position = None
+        self.selection_rotation_origin = None
+        self.selection_rotation_current_angle = 0.0
+        self.selection_rotation_current_point = None
 
         self._configure_style()
         self._build_interface()
@@ -1442,6 +1445,23 @@ class PixelCalculatorApp:
         self.preview_canvas.create_image(
             left, top, image=self.selection_photo, anchor="nw", tags=("selection",)
         )
+        bounds = self.selection_mask.getbbox()
+        if bounds is not None:
+            x1, y1 = self._image_to_canvas_point((bounds[0], bounds[1]))
+            x2, y2 = self._image_to_canvas_point((bounds[2], bounds[3]))
+            handle_x = (x1 + x2) / 2
+            handle_y = y1 - 18
+            color = self._theme_colors()["selection"]
+            self.preview_canvas.create_rectangle(
+                x1, y1, x2, y2, outline=color, width=1, dash=(4, 3), tags=("selection_bounds",)
+            )
+            self.preview_canvas.create_line(
+                handle_x, y1, handle_x, handle_y, fill=color, width=2, tags=("rotation_handle",)
+            )
+            self.preview_canvas.create_oval(
+                handle_x - 5, handle_y - 5, handle_x + 5, handle_y + 5,
+                fill="#ffffff", outline=color, width=2, tags=("rotation_handle",)
+            )
 
     def _draw_live_selection(self) -> None:
         color = self._theme_colors()["selection"]
@@ -1481,6 +1501,16 @@ class PixelCalculatorApp:
             x, y = self._image_to_canvas_point(self.active_image_points[0])
             self.preview_canvas.create_oval(
                 x - 4, y - 4, x + 4, y + 4, outline=color, width=2, tags=("live",)
+            )
+        if (
+            getattr(self, "selection_rotation_origin", None) is not None
+            and getattr(self, "selection_rotation_current_point", None) is not None
+        ):
+            cx, cy, _start = self.selection_rotation_origin
+            center = self._image_to_canvas_point((int(cx), int(cy)))
+            pointer = self._image_to_canvas_point(self.selection_rotation_current_point)
+            self.preview_canvas.create_line(
+                *center, *pointer, fill=color, width=2, tags=("rotation_preview",)
             )
 
     def _update_selection_tool_styles(self) -> None:
@@ -1523,10 +1553,28 @@ class PixelCalculatorApp:
             return "break"
         if self.current_image is None:
             return "break"
+        canvas_point = self._event_canvas_point(event)
+        if self.selection_mask is not None:
+            bounds = self.selection_mask.getbbox()
+            if bounds is not None:
+                x1, y1 = self._image_to_canvas_point((bounds[0], bounds[1]))
+                x2, _y2 = self._image_to_canvas_point((bounds[2], bounds[3]))
+                handle = ((x1 + x2) / 2, y1 - 18)
+                if math.hypot(canvas_point[0] - handle[0], canvas_point[1] - handle[1]) <= 9:
+                    cx = (bounds[0] + bounds[2]) / 2
+                    cy = (bounds[1] + bounds[3]) / 2
+                    point = self._canvas_to_image_point(event.x, event.y)
+                    if point is not None:
+                        self.selection_rotation_origin = (
+                            cx, cy, math.atan2(point[1] - cy, point[0] - cx)
+                        )
+                        self.selection_rotation_current_angle = 0.0
+                        self.selection_rotation_current_point = point
+                        self.image_status.set("Drag the rotation handle to rotate the selection; release to apply.")
+                        return "break"
         point = self._canvas_to_image_point(event.x, event.y)
         if point is None:
             return "break"
-        canvas_point = self._event_canvas_point(event)
 
         if (
             self.selection_mode.get() == "Replace"
@@ -1573,6 +1621,15 @@ class PixelCalculatorApp:
                     r["x"] = max(0, min(self.current_image.width-r["width"], point[0]-ox))
                     r["y"] = max(0, min(self.current_image.height-r["height"], point[1]-oy))
                     self._redraw_preview()
+            return "break"
+        if getattr(self, "selection_rotation_origin", None) is not None:
+            point = self._canvas_to_image_point(event.x, event.y)
+            if point is not None:
+                cx, cy, start_angle = self.selection_rotation_origin
+                current_angle = math.atan2(point[1] - cy, point[0] - cx)
+                self.selection_rotation_current_angle = math.degrees(current_angle - start_angle)
+                self.selection_rotation_current_point = point
+                self._redraw_preview()
             return "break"
         if self.selection_move_offset is not None:
             point = self._canvas_to_image_point(event.x, event.y)
@@ -1629,6 +1686,16 @@ class PixelCalculatorApp:
             self.resolution_selection_drag_offset = None
             return "break"
         if self.current_image is None:
+            return "break"
+        if getattr(self, "selection_rotation_origin", None) is not None:
+            degrees = float(getattr(self, "selection_rotation_current_angle", 0.0))
+            self.selection_rotation_origin = None
+            self.selection_rotation_current_angle = 0.0
+            self.selection_rotation_current_point = None
+            if abs(degrees) >= 0.5:
+                self.transform_selection(degrees)
+            else:
+                self._redraw_preview()
             return "break"
         if self.selection_move_offset is not None:
             cutout = self.selection_move_cutout
