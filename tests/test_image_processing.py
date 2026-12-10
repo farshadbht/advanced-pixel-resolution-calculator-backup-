@@ -13,6 +13,7 @@ from main import (
     extract_selected_object,
     compose_canvas_layers,
     create_blank_canvas_image,
+    resize_selected_region,
     PixelCalculatorApp,
 )
 
@@ -125,6 +126,17 @@ class CanvasEditingHelperTests(unittest.TestCase):
         self.assertEqual(result.getpixel((0, 119))[3], 0)
         self.assertGreater(result.getpixel((10, 5))[3], 0)
         self.assertGreater(result.getpixel((60, 30))[3], 0)
+
+    def test_resizing_selection_expands_document_instead_of_clipping(self):
+        source = Image.new("RGB", (40, 30), "white")
+        ImageDraw.Draw(source).rectangle((30, 10, 39, 19), fill="red")
+        mask = Image.new("L", source.size, 0)
+        ImageDraw.Draw(mask).rectangle((30, 10, 39, 19), fill=255)
+        result, resized_mask = resize_selected_region(source, mask, 30, 40)
+        self.assertEqual(result.size, (50, 35))
+        self.assertEqual(resized_mask.getbbox(), (20, 0, 50, 35))
+        self.assertEqual(result.getpixel((49, 17)), (255, 0, 0))
+        self.assertEqual(source.size, (40, 30))
 
     def test_new_blank_canvas_has_exact_dimensions_and_white_background(self):
         canvas = create_blank_canvas_image(1920, 1080)
