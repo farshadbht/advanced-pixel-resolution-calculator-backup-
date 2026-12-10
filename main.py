@@ -601,7 +601,7 @@ class PixelCalculatorApp:
         table.heading("action", text="Action")
         table.column("key", width=130, stretch=False)
         table.column("action", width=270)
-        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + N", "New blank canvas"), ("Ctrl + S", "Save edited copy"), ("Ctrl + A", "Select entire image"), ("Ctrl + Z / Y", "Undo / redo"), ("Ctrl + X / C / V", "Cut / copy / paste selection"), ("Delete", "Delete selection and fill white"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Drag rotation handle", "Rotate selected pixels freely"), ("Right-click", "Finish polygon selection")):
+        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + N", "New blank canvas"), ("Ctrl + S", "Save edited copy"), ("Ctrl + A", "Select entire image"), ("Ctrl + Z / Y", "Undo / redo"), ("Ctrl + X / C / V", "Cut / copy / paste selection"), ("Delete", "Delete selection and fill white"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Drag rotation handle", "Rotate selected pixels freely"), ("Resize selection", "Canvas expands to prevent clipping"), ("Right-click", "Finish polygon selection")):
             table.insert("", "end", values=(key, action))
         table.pack(fill="both", expand=True)
         ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(10, 0))
