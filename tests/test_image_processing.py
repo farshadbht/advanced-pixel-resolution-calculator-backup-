@@ -1,4 +1,5 @@
 import tkinter as tk
+from tkinter import ttk
 import unittest
 
 from PIL import Image, ImageDraw
@@ -160,6 +161,27 @@ class MainWindowSmokeTests(unittest.TestCase):
             "The startup chooser exists but is not viewable.",
         )
         self.assertTrue(self.app.launcher.winfo_ismapped())
+
+    def test_calculator_uses_compact_fixed_window_without_inner_title(self):
+        self.assertEqual(self.app.root.resizable(), (0, 0))
+        self.assertEqual(self.app.root.geometry().split("+")[0], "620x700")
+        self.assertEqual(self.app.active_view, "calculator")
+
+        def walk(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from walk(child)
+
+        visible_labels = [
+            child.cget("text")
+            for child in walk(self.app.calculator_tab)
+            if isinstance(child, ttk.Label)
+        ]
+        self.assertNotIn("Advanced Pixel Resolution Calculator", visible_labels)
+        self.assertNotIn(
+            "Find ComfyUI-ready image dimensions from megapixels and aspect ratio.",
+            visible_labels,
+        )
 
     def test_theme_switch_and_workspace_navigation(self):
         self.assertEqual(self.app.theme_mode, "light")
