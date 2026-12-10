@@ -1,113 +1,125 @@
 # Advanced Pixel Resolution Calculator
 
-A lightweight, offline Windows desktop utility for planning image dimensions and preparing reference images for image-generation workflows.
+A lightweight Windows desktop utility with a resolution calculator and a Paint-inspired image preparation editor. The application works offline after installation.
 
-## Current features (v0.6.0)
+## Test build
 
-### Resolution Calculator
+**Version:** 0.7.0-test.1  
+**Status:** Test-branch preview. It is not yet a stable release.
 
-- Enter a target megapixel size (MP)
-- Popular aspect-ratio presets, including landscape, portrait, square, and ultrawide formats
-- Custom aspect-ratio input
-- Choose dimension divisibility: 8, 16, 32, or 64
-- Calculates width and height as multiples of the selected divisor
-- Finds a practical resolution close to the requested megapixels while keeping the aspect ratio close
-- Shows actual pixel count, actual megapixels, and the difference from the target
-- Copy calculated resolution to the clipboard
-- Reset controls to defaults
+The current test branch is `test/paint-editor-prototype`. Windows test executables are published as GitHub Actions artifacts after the automated test suite and packaging step pass.
 
-### Main application interface
+## Resolution Calculator
 
-- Two clear workspace buttons: **Resolution Calculator** and **Image Preparation**
-- Light and dark themes with a sun/moon switch in the main header
-- Theme applies consistently to the main interface, controls, selection tools, metadata panel, and preview backgrounds
+- Calculate width and height from a target megapixel value.
+- Choose common aspect ratios or enter a custom ratio.
+- Optionally make dimensions divisible by 8, 16, 32, or 64.
+- See actual megapixels, aspect ratio, and difference from the requested target.
+- Copy the resulting dimensions.
 
-### Image Preparation — responsive layout and source inspection
+The calculator is kept separate from Image Preparation.
 
-- Original-image toolbar controls remain within their panel at smaller window sizes
-- Image metadata is displayed in a vertically scrollable panel; long filenames and file paths wrap instead of being clipped
-- Browse for images or drag and drop into the original image preview on the packaged Windows build
-- Show filename, resolution, megapixels, file size, format, aspect ratio, color mode, frame count, DPI (when present), and file location
-- Clear the currently loaded image
-- Supports common PNG, JPEG, WebP, BMP, TIFF, and GIF files (depending on installed Pillow format support)
-- Applies EXIF orientation for correct viewing
-- Original image is never overwritten or changed
+## Image Preparation
 
-### Original-image zoom
+The editor uses one large canvas rather than separate source and output panels. Open an image or create a new blank document from the **File** menu.
 
-- Zoom in and out with the **+** and **−** buttons
-- Use the mouse wheel over the original-image preview to zoom
-- **Fit** restores the image to the preview area
-- Horizontal and vertical scrollbars let you navigate an enlarged image
-- Selection coordinates continue to map to the original image pixels at any zoom level
+### File operations
 
-### Workflow A — Resolution Change
+- **File → Open** loads an image into the editor.
+- **File → New canvas** creates a white document at an exact width and height.
+- **File → Save / Save as** exports the current document. The opened source file is protected and is not overwritten by the first Save.
+- Drag and drop an image onto the editor when the optional Windows drag-and-drop dependency is available.
 
-- Load an image and use the shared output settings to choose target megapixels or exact dimensions
-- Select a preset or custom aspect ratio and optional divisibility (8, 16, 32, 64, or none)
-- Choose Crop to fit, Fit inside, or Stretch
-- Generate a side-by-side output preview and save as PNG or JPEG
-- This mode does not expose selection or canvas-editing tools; it always processes the whole source image
+### Selecting and moving image content
 
-### Workflow B — Canvas Editing
+- Rectangular, free-form lasso, and polygon lasso selections.
+- Magic Wand selects a connected region of similar colors; the tolerance is adjustable.
+- Add to or subtract from a selection, invert it, or select the whole image.
+- Copy or cut a selection. Cut and delete fill the original area with white.
+- Create a separate blank canvas, then paste the copied selection into it.
+- A pasted selection stays selected so it can be repositioned by dragging.
+- Drag a corner handle to resize proportionally. Use **Edit → Resize selection** to enter exact width and height.
+- The document expands with a white background when a resized or rotated selection would otherwise extend beyond its old edges.
 
-1. Choose the output canvas size using target megapixels or exact dimensions, aspect ratio, and optional divisibility
-2. Choose a **Transparent** or **White** canvas background
-3. Create the blank output canvas; it appears in the Output preview
-4. Select an area in the Original image panel using one of the selection tools
-5. Press **Import selection** to place the selected part on the output canvas
-6. Edit the imported object and add pen strokes, then save the result
+### Rotation
 
-Canvas editing features:
+- Drag the round handle above a selection for freehand rotation.
+- Use **Edit → Rotate by degrees** to enter an exact angle, including decimal degrees.
+- Rotate left or right by 90 degrees from the Edit menu.
+- With no active selection, rotation applies to the entire image.
 
-- Rectangular Marquee, Free-form Lasso, and Polygonal Lasso selection tools
-- Translucent selection overlay and selection-size information
-- Import selection as a separate transparent image layer
-- Move the imported object by dragging it in the Output preview
-- Scale the object up or down with dedicated buttons
-- Rotate the object in 15-degree steps
-- Erase from the imported object's alpha layer with a configurable brush size
-- Draw simple black pen strokes on a separate drawing layer
-- Remove the imported object or clear the pen layer independently
-- Transparent PNG output or white-background output; JPEG output is flattened onto white
-- Canvas Editing is limited to 20 MP to keep editable layers responsive
-- The source image remains unchanged
+### Drawing and editing
 
-Canvas Editing currently supports one imported object at a time. Multi-object layers, selection add/subtract/invert, feathering, undo/redo, and advanced pen controls are future enhancements.
+- Pen and eraser with adjustable size.
+- Bucket fill with adjustable tolerance; with a selection, fill is limited to that selection.
+- Color Picker samples a color from the image.
+- Undo and redo for image edits.
+- Zoom in, zoom out, fit image, and scroll around enlarged images.
 
-### Earlier image-processing features retained
+### Select by Resolution
 
-- Lanczos resizing
-- Crop to fit: center-crops excess edges to fill the requested dimensions
-- Fit inside: preserves the entire image and centers it on a white or transparent canvas
-- Stretch: fills the requested dimensions and may distort the image
-- Output generation for Resolution Change is limited to 100 MP as a memory-safety guard
-- Original source files are protected from accidental overwrite
+Use **Select → Select by Resolution** to choose an aspect ratio and a preset pixel resolution. Position the dashed preview with the mouse or arrow keys, press Enter to confirm, or Esc to cancel. If the requested rectangle is larger than the current image, the editor asks before enlarging the image to contain it.
 
-## Technology and dependencies
+## Keyboard shortcuts
 
-- Python 3.13 and Tkinter for the desktop interface
-- Pillow for image reading, drawing masks, resizing, layer editing, and preview rendering
-- tkinterdnd2 for native file drag-and-drop
-- PyInstaller for creating the Windows executable
-- Python unittest for automated tests
+| Shortcut | Action |
+|---|---|
+| Ctrl+O | Open image |
+| Ctrl+N | Create a new blank canvas |
+| Ctrl+S | Save |
+| Ctrl+Shift+S | Save as |
+| Ctrl+A | Select all |
+| Ctrl+X / Ctrl+C / Ctrl+V | Cut / copy / paste selection |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Delete | Delete selection and fill white |
+| Esc | Clear selection or cancel a resolution-selection preview |
+| + / - | Zoom in / out |
+| Mouse wheel | Zoom over the image |
+| Drag the round selection handle | Rotate selection freely |
+| Drag a corner selection handle | Resize selection proportionally |
+| Right-click | Finish polygon selection |
 
-The Windows GitHub Actions build installs Pillow and tkinterdnd2 on the hosted build runner, runs the image-processing and interface smoke tests, and then bundles the application into a one-file executable. No packages need to be installed into your local Python or ComfyUI environment to use the packaged executable.
+Additional hints are available from **Help → Keyboard shortcuts** in the application.
 
-For running the source code directly, install the packages listed in `requirements-build.txt` in a separate Python environment. Do not install them into an existing ComfyUI environment.
+## Supported image formats
 
-## Build and tests
+PNG, JPEG, WebP, BMP, TIFF, and GIF, depending on Pillow's format support. Animated images are opened as a still image.
 
-The repository's GitHub Actions workflow builds a one-file Windows executable when `main.py`, `requirements-build.txt`, the tests, or the workflow changes, or when manually triggered.
+## Install / run
 
-Run the tests in an isolated environment with:
+### Windows executable
+
+Download the `Advanced-Pixel-Resolution-Calculator-Windows` artifact from a successful run of the **Build Windows test executable** workflow in the repository's Actions tab. Extract the artifact ZIP and run the included `.exe`. No Python installation or ComfyUI environment changes are required.
+
+The artifact is a test build until the test branch is approved for release.
+
+### Run from source
+
+Use Python 3.13 and install dependencies in a separate environment:
+
+```powershell
+python -m pip install -r requirements-build.txt
+python main.py
+```
+
+Do not install these packages into an existing ComfyUI environment.
+
+### Run tests
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-The automated workflow runs these tests before creating the Windows executable.
+The Windows build workflow runs the test suite before packaging the executable.
+
+## Technology
+
+- Python 3.13 and Tkinter
+- Pillow for image processing and drawing
+- tkinterdnd2 for optional drag-and-drop support
+- PyInstaller for the Windows executable
+- unittest for automated tests
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
