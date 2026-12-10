@@ -1,4 +1,4 @@
-name: Build Windows executable
+name: Build Windows test executable
 
 on:
   workflow_dispatch:
