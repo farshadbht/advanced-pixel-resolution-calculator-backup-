@@ -2283,6 +2283,260 @@ class PixelCalculatorApp:
         self._toggle_output_size_mode()
         self._mark_output_settings_dirty()
 
+
+    def _push_undo(self) -> None:
+        if self.current_image is None:
+            return
+        self.edit_undo_stack.append((self.current_image.copy(), self.selection_mask.copy() if self.selection_mask else None))
+        if len(self.edit_undo_stack) > self.paint_history_limit:
+            self.edit_undo_stack.pop(0)
+        self.edit_redo_stack.clear()
+
+    def undo_edit(self) -> None:
+        if not self.edit_undo_stack or self.current_image is None:
+            return
+        self.edit_redo_stack.append((self.current_image.copy(), self.selection_mask.copy() if self.selection_mask else None))
+        self.current_image, self.selection_mask = self.edit_undo_stack.pop()
+        self._redraw_preview()
+        self.image_status.set("Undo")
+
+    def redo_edit(self) -> None:
+        if not self.edit_redo_stack or self.current_image is None:
+            return
+        self.edit_undo_stack.append((self.current_image.copy(), self.selection_mask.copy() if self.selection_mask else None))
+        self.current_image, self.selection_mask = self.edit_redo_stack.pop()
+        self._redraw_preview()
+        self.image_status.set("Redo")
+
+    def set_paint_tool(self, tool: str) -> None:
+        if tool not in ("Select", "Magic Wand", "Pen", "Eraser", "Fill", "Color Picker"):
+            return
+        self.active_tool.set(tool)
+        for name, button in self.paint_tool_buttons.items():
+            button.configure(style="SelectionActive.TButton" if name == tool else "Selection.TButton")
+        self.image_status.set(f"{tool} tool selected.")
+
+    def _paint_mouse_down(self, event) -> str:
+        if self.current_image is None:
+            return "break"
+        point = self._canvas_to_image_point(event.x, event.y)
+        if point is None:
+            return "break"
+        tool = self.active_tool.get()
+        if tool == "Select":
+            return self._selection_mouse_down(event)
+        if tool == "Magic Wand":
+            self._magic_wand_select(point)
+        elif tool == "Color Picker":
+            pixel = self.current_image.getpixel(point)
+            self.brush_color = "#%02x%02x%02x" % tuple(pixel[:3])
+            self.image_status.set(f"Picked color {self.brush_color}")
+        elif tool == "Fill":
+            self._push_undo()
+            self._bucket_fill(point)
+        elif tool in ("Pen", "Eraser"):
+            self._push_undo()
+            self.paint_last_point = point
+            self._paint_stroke(point, point, tool)
+        return "break"
+
+    def _paint_mouse_drag(self, event) -> str:
+        if self.current_image is None:
+            return "break"
+        if self.active_tool.get() == "Select":
+            return self._selection_mouse_drag(event)
+        if self.active_tool.get() in ("Pen", "Eraser"):
+            point = self._canvas_to_image_point(event.x, event.y)
+            if point is not None and self.paint_last_point is not None:
+                self._paint_stroke(self.paint_last_point, point, self.active_tool.get())
+                self.paint_last_point = point
+        return "break"
+
+    def _paint_mouse_up(self, event) -> str:
+        if self.active_tool.get() == "Select":
+            return self._selection_mouse_up(event)
+        self.paint_last_point = None
+        return "break"
+
+    def _paint_stroke(self, start, end, tool: str) -> None:
+        if Image is None or ImageDraw is None or self.current_image is None:
+            return
+        layer = Image.new("RGBA", self.current_image.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+        try:
+            width = max(1, min(200, int(self.brush_size.get())))
+        except (ValueError, tk.TclError):
+            width = 3
+        color = (255, 255, 255, 255) if tool == "Eraser" else tuple(bytes.fromhex(self.brush_color.lstrip("#"))) + (255,)
+        draw.line((start, end), fill=color, width=width)
+        radius = width // 2
+        draw.ellipse((end[0]-radius, end[1]-radius, end[0]+radius, end[1]+radius), fill=color)
+        if self.selection_mask is not None:
+            layer.putalpha(ImageChops.multiply(layer.getchannel("A"), self.selection_mask))
+        base = self.current_image.convert("RGBA")
+        base.alpha_composite(layer)
+        self.current_image = base.convert("RGB") if self.current_image.mode != "RGBA" else base
+        self._redraw_preview()
+
+    def _magic_wand_select(self, point) -> None:
+        if Image is None or ImageDraw is None or self.current_image is None:
+            return
+        source = self.current_image.convert("RGB").copy()
+        marker = (1, 2, 3)
+        if source.getpixel(point) == marker:
+            marker = (4, 5, 6)
+        try:
+            tolerance = max(0, min(255, int(self.brush_size.get()) * 4))
+        except ValueError:
+            tolerance = 24
+        ImageDraw.floodfill(source, point, marker, thresh=tolerance)
+        mask = Image.new("L", source.size, 0)
+        pixels, mp = source.load(), mask.load()
+        for y in range(source.height):
+            for x in range(source.width):
+                if pixels[x, y] == marker:
+                    mp[x, y] = 255
+        self.selection_mask = mask
+        self._create_selection_summary_from_mask("Magic Wand")
+        self._redraw_preview()
+
+    def _bucket_fill(self, point) -> None:
+        if self.current_image is None or Image is None or ImageDraw is None:
+            return
+        if self.selection_mask is not None:
+            mask = self.selection_mask
+        else:
+            source = self.current_image.convert("RGB").copy()
+            marker = (1, 2, 3)
+            if source.getpixel(point) == marker:
+                marker = (4, 5, 6)
+            try:
+                tolerance = max(0, min(255, int(self.brush_size.get()) * 4))
+            except ValueError:
+                tolerance = 24
+            ImageDraw.floodfill(source, point, marker, thresh=tolerance)
+            mask = Image.new("L", source.size, 0)
+            src, dst = source.load(), mask.load()
+            for y in range(source.height):
+                for x in range(source.width):
+                    if src[x, y] == marker:
+                        dst[x, y] = 255
+        fill = Image.new("RGB", self.current_image.size, self.brush_color)
+        base = self.current_image.convert("RGB")
+        base.paste(fill, (0, 0), mask)
+        self.current_image = base
+        self._redraw_preview()
+
+    def invert_selection(self) -> None:
+        if self.current_image is None or ImageChops is None:
+            return
+        if self.selection_mask is None:
+            self.select_all()
+        else:
+            self.selection_mask = ImageChops.invert(self.selection_mask)
+            self._create_selection_summary_from_mask("Inverted")
+            self._redraw_preview()
+
+    def _selection_cutout(self):
+        if self.current_image is None:
+            return None
+        mask = self.selection_mask or Image.new("L", self.current_image.size, 255)
+        bounds = mask.getbbox()
+        if bounds is None:
+            return None
+        cutout = self.current_image.crop(bounds).convert("RGBA")
+        cropped = mask.crop(bounds)
+        cutout.putalpha(ImageChops.multiply(cutout.getchannel("A"), cropped))
+        return cutout, bounds
+
+    def copy_selection(self) -> None:
+        result = self._selection_cutout()
+        if result is None:
+            self.image_status.set("Select an area before copying.")
+            return
+        self.edit_clipboard = result
+        self.image_status.set("Selection copied.")
+
+    def delete_selection(self) -> None:
+        if self.current_image is None or self.selection_mask is None:
+            self.image_status.set("Select an area before deleting.")
+            return
+        self._push_undo()
+        base = self.current_image.convert("RGB")
+        white = Image.new("RGB", base.size, "white")
+        base.paste(white, (0, 0), self.selection_mask)
+        self.current_image = base
+        self.clear_selection()
+        self._redraw_preview()
+
+    def cut_selection(self) -> None:
+        self.copy_selection()
+        if self.edit_clipboard is not None:
+            self.delete_selection()
+
+    def paste_selection(self) -> None:
+        if self.current_image is None or self.edit_clipboard is None:
+            self.image_status.set("Nothing to paste.")
+            return
+        self._push_undo()
+        cutout, _bounds = self.edit_clipboard
+        x = max(0, (self.current_image.width - cutout.width) // 2)
+        y = max(0, (self.current_image.height - cutout.height) // 2)
+        base = self.current_image.convert("RGBA")
+        base.alpha_composite(cutout, (x, y))
+        self.current_image = base.convert("RGB") if self.current_image.mode != "RGBA" else base
+        self._redraw_preview()
+
+    def transform_selection(self, degrees: int) -> None:
+        result = self._selection_cutout()
+        if result is None or self.selection_mask is None:
+            self.image_status.set("Select an area before rotating.")
+            return
+        self._push_undo()
+        cutout, bounds = result
+        rotated = cutout.rotate(degrees, expand=True)
+        base = self.current_image.convert("RGBA")
+        white = Image.new("RGBA", self.current_image.size, (255, 255, 255, 255))
+        base.paste(white, (0, 0), self.selection_mask)
+        cx = (bounds[0] + bounds[2]) // 2
+        cy = (bounds[1] + bounds[3]) // 2
+        base.alpha_composite(rotated, (cx - rotated.width // 2, cy - rotated.height // 2))
+        self.current_image = base.convert("RGB")
+        self.selection_mask = None
+        self._redraw_preview()
+
+    def save_image(self) -> None:
+        if self.current_image is None:
+            self.image_status.set("Open an image before saving.")
+            return
+        if self.current_image_path is None:
+            self.save_image_as()
+            return
+        self._save_image_to(self.current_image_path)
+
+    def save_image_as(self) -> None:
+        if self.current_image is None:
+            self.image_status.set("Open an image before saving.")
+            return
+        path = filedialog.asksaveasfilename(
+            title="Save image as", defaultextension=".png",
+            filetypes=(("PNG image", "*.png"), ("JPEG image", "*.jpg *.jpeg"), ("BMP image", "*.bmp")),
+        )
+        if path:
+            self._save_image_to(Path(path))
+
+    def _save_image_to(self, path: Path) -> None:
+        try:
+            image = self.current_image
+            if path.suffix.lower() in (".jpg", ".jpeg") and image.mode not in ("RGB", "L"):
+                image = image.convert("RGB")
+            image.save(path)
+            self.current_image_path = path.resolve()
+            self.image_status.set(f"Saved {path.name}")
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Could not save image", str(error))
+
+
     # ------------------------------------------------------------------
     # Existing calculator operations.
     # ------------------------------------------------------------------
