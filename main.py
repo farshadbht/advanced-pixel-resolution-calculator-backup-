@@ -403,6 +403,7 @@ class PixelCalculatorApp:
         self.selection_tool = tk.StringVar(value="Rectangle")
         self.selection_mask = None
         self.pending_resolution_selection = None
+        self.resolution_resize_backup = None
         self.resolution_selection_drag_offset = None
         self.preview_geometry = None
         self.selection_start_image = None
@@ -596,6 +597,7 @@ class PixelCalculatorApp:
         ttk.Label(body, text="Drag to position. Enter confirms; Esc cancels.").grid(row=2, column=0, columnspan=2, pady=14)
         ttk.Button(body, text="Cancel", command=dialog.destroy).grid(row=3, column=0)
         ttk.Button(body, text="Preview selection", command=begin).grid(row=3, column=1)
+        dialog.bind("<Return>", lambda _event: begin())
 
     def _begin_resolution_selection(self, width: int, height: int) -> None:
         if self.current_image is None:
@@ -609,6 +611,7 @@ class PixelCalculatorApp:
             if new_size[0] * new_size[1] > MAX_OUTPUT_PIXELS:
                 messagebox.showerror("Image too large", "The required resize exceeds the safety limit.")
                 return
+            self.resolution_resize_backup = self.current_image.copy()
             self.current_image = self.current_image.resize(new_size, Image.Resampling.LANCZOS)
             self.image_status.set(
                 f"Working image resized to {new_size[0]:,} × {new_size[1]:,} px."
@@ -639,7 +642,14 @@ class PixelCalculatorApp:
         ImageDraw.Draw(mask).rectangle((r["x"], r["y"], r["x"]+r["width"]-1, r["y"]+r["height"]-1), fill=255)
         self.pending_resolution_selection = None
         self._unbind_resolution_selection_keys()
-        self._push_undo()
+        if self.resolution_resize_backup is not None:
+            resized_image = self.current_image
+            self.current_image = self.resolution_resize_backup
+            self._push_undo()
+            self.current_image = resized_image
+            self.resolution_resize_backup = None
+        else:
+            self._push_undo()
         self.selection_mask = mask
         self._create_selection_summary_from_mask("Resolution")
         self._redraw_preview()
@@ -659,6 +669,10 @@ class PixelCalculatorApp:
 
     def cancel_resolution_selection(self) -> None:
         self.pending_resolution_selection = None
+        if self.resolution_resize_backup is not None:
+            self.current_image = self.resolution_resize_backup
+            self.resolution_resize_backup = None
+            self.image_status.set("Resolution selection cancelled. The image was restored.")
         self._unbind_resolution_selection_keys()
         self._redraw_preview()
 
