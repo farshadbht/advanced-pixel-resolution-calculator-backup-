@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
 import unittest
+import tempfile
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
@@ -182,6 +184,16 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertFalse(hasattr(self.app, "resolution_workflow_button"))
         self.assertFalse(hasattr(self.app, "canvas_workflow_button"))
         self.assertFalse(hasattr(self.app, "output_canvas"))
+
+    def test_open_image_loads_into_the_single_canvas(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.png"
+            Image.new("RGB", (64, 48), (12, 34, 56)).save(path)
+            self.app.load_image(path)
+            self.assertEqual(self.app.current_image.size, (64, 48))
+            self.assertEqual(self.app.current_image.getpixel((0, 0)), (12, 34, 56))
+            self.assertEqual(self.app.original_image_path, path.resolve())
+            self.assertIn("sample.png", self.app.image_status.get())
 
     def test_selection_tools_create_and_clear_masks(self):
         self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
