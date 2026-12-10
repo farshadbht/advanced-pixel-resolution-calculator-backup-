@@ -1521,6 +1521,16 @@ class PixelCalculatorApp:
             return "break"
         canvas_point = self._event_canvas_point(event)
 
+        if self.selection_mask is not None and self.selection_mask.getpixel(point) > 0:
+            bounds = self.selection_mask.getbbox()
+            if bounds is not None:
+                self.selection_move_offset = (point[0] - bounds[0], point[1] - bounds[1])
+                self.selection_move_origin = bounds
+                self.selection_move_cutout = self._selection_cutout()[0]
+                self.selection_move_original_mask = self.selection_mask.copy()
+                self.selection_move_position = (bounds[0], bounds[1])
+                return "break"
+
         if self.selection_tool.get() == "Polygonal Lasso":
             if not self.polygon_active:
                 self.polygon_active = True
@@ -1552,6 +1562,20 @@ class PixelCalculatorApp:
                     r["x"] = max(0, min(self.current_image.width-r["width"], point[0]-ox))
                     r["y"] = max(0, min(self.current_image.height-r["height"], point[1]-oy))
                     self._redraw_preview()
+            return "break"
+        if self.selection_move_offset is not None:
+            point = self._canvas_to_image_point(event.x, event.y)
+            if point is not None:
+                ox, oy = self.selection_move_offset
+                x = max(0, min(self.current_image.width - self.selection_move_cutout.width,
+                               point[0] - ox))
+                y = max(0, min(self.current_image.height - self.selection_move_cutout.height,
+                               point[1] - oy))
+                self.selection_move_position = (x, y)
+                moved = Image.new("L", self.current_image.size, 0)
+                moved.paste(self.selection_move_original_mask.crop(self.selection_move_origin), (x, y))
+                self.selection_mask = moved
+                self._redraw_preview()
             return "break"
         if (
             self.selection_tool.get() == "Polygonal Lasso"
@@ -1594,6 +1618,24 @@ class PixelCalculatorApp:
             self.resolution_selection_drag_offset = None
             return "break"
         if self.current_image is None:
+            return "break"
+        if self.selection_move_offset is not None:
+            self._push_undo()
+            cutout = self.selection_move_cutout
+            original_mask = self.selection_move_original_mask
+            x, y = self.selection_move_position
+            base = self.current_image.convert("RGBA")
+            white = Image.new("RGBA", self.current_image.size, (255, 255, 255, 255))
+            base.paste(white, (0, 0), original_mask)
+            base.alpha_composite(cutout, (x, y))
+            self.current_image = base.convert("RGB")
+            self.selection_move_offset = None
+            self.selection_move_origin = None
+            self.selection_move_cutout = None
+            self.selection_move_original_mask = None
+            self.selection_move_position = None
+            self._redraw_preview()
+            self.image_status.set("Selection moved. Original area filled white.")
             return "break"
         tool = self.selection_tool.get()
         if tool == "Polygonal Lasso" or self.selection_start_image is None:
