@@ -1474,6 +1474,8 @@ class PixelCalculatorApp:
             return
 
         self.current_image = loaded_copy
+        self.pending_resolution_selection = None
+        self._unbind_resolution_selection_keys()
         self.current_image_path = path.resolve()
         self.preview_zoom = 1.0
         self.selection_mask = None
@@ -1659,6 +1661,13 @@ class PixelCalculatorApp:
 
     def _draw_live_selection(self) -> None:
         color = self._theme_colors()["selection"]
+        if self.pending_resolution_selection is not None:
+            r = self.pending_resolution_selection
+            p1 = self._image_to_canvas_point((r["x"], r["y"]))
+            p2 = self._image_to_canvas_point((r["x"] + r["width"], r["y"] + r["height"]))
+            self.preview_canvas.create_rectangle(*p1, *p2, outline="#ffffff", width=3, dash=(5, 3), tags=("live",))
+            self.preview_canvas.create_rectangle(*p1, *p2, outline="#111111", width=1, dash=(5, 3), tags=("live",))
+            return
         if self.selection_tool.get() == "Rectangle" and self.selection_start_canvas:
             end = self.selection_drag_current or self.selection_start_canvas
             self.preview_canvas.create_rectangle(
@@ -1715,6 +1724,12 @@ class PixelCalculatorApp:
             self.finish_polygon_button.configure(state="disabled")
 
     def _selection_mouse_down(self, event) -> str:
+        if self.pending_resolution_selection is not None:
+            point = self._canvas_to_image_point(event.x, event.y)
+            r = self.pending_resolution_selection
+            if point and r["x"] <= point[0] < r["x"] + r["width"] and r["y"] <= point[1] < r["y"] + r["height"]:
+                self.resolution_selection_drag_offset = (point[0] - r["x"], point[1] - r["y"])
+            return "break"
         if self.image_workflow != "canvas" or self.current_image is None:
             return "break"
         point = self._canvas_to_image_point(event.x, event.y)
@@ -1744,6 +1759,16 @@ class PixelCalculatorApp:
         return "break"
 
     def _selection_mouse_drag(self, event) -> str:
+        if self.pending_resolution_selection is not None:
+            if self.resolution_selection_drag_offset is not None:
+                point = self._canvas_to_image_point(event.x, event.y)
+                if point:
+                    r = self.pending_resolution_selection
+                    ox, oy = self.resolution_selection_drag_offset
+                    r["x"] = max(0, min(self.current_image.width-r["width"], point[0]-ox))
+                    r["y"] = max(0, min(self.current_image.height-r["height"], point[1]-oy))
+                    self._redraw_preview()
+            return "break"
         if (
             self.image_workflow != "canvas"
             or self.selection_tool.get() == "Polygonal Lasso"
@@ -1782,6 +1807,9 @@ class PixelCalculatorApp:
         return "break"
 
     def _selection_mouse_up(self, event) -> str:
+        if self.pending_resolution_selection is not None:
+            self.resolution_selection_drag_offset = None
+            return "break"
         if self.image_workflow != "canvas":
             return "break"
         tool = self.selection_tool.get()
@@ -1886,6 +1914,9 @@ class PixelCalculatorApp:
         return "break"
 
     def clear_selection(self) -> None:
+        if self.pending_resolution_selection is not None:
+            self.cancel_resolution_selection()
+            return
         self.selection_mask = None
         self._discard_active_selection_gesture()
         self.selection_summary.set("No selection. Select an area before importing.")
