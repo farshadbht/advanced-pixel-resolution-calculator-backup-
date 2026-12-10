@@ -150,177 +150,86 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.root.destroy()
 
     def test_startup_launcher_is_mapped_and_viewable(self):
-        # Exercise the same launcher path used by main(), with the root hidden.
         self.app.show_launcher()
         self.root.update()
-
         self.assertTrue(self.app.launcher.winfo_exists())
         self.assertEqual(self.app.launcher.state(), "normal")
-        self.assertTrue(
-            self.app.launcher.winfo_viewable(),
-            "The startup chooser exists but is not viewable.",
-        )
+        self.assertTrue(self.app.launcher.winfo_viewable())
         self.assertTrue(self.app.launcher.winfo_ismapped())
 
     def test_calculator_uses_compact_fixed_window_without_inner_title(self):
         self.assertEqual(self.app.root.resizable(), (0, 0))
         self.assertEqual(self.app.root.geometry().split("+")[0], "620x700")
         self.assertEqual(self.app.active_view, "calculator")
-
         def walk(widget):
             yield widget
             for child in widget.winfo_children():
                 yield from walk(child)
-
-        visible_labels = [
-            child.cget("text")
-            for child in walk(self.app.calculator_tab)
+        labels = [
+            child.cget("text") for child in walk(self.app.calculator_tab)
             if isinstance(child, ttk.Label)
         ]
-        self.assertNotIn("Advanced Pixel Resolution Calculator", visible_labels)
-        self.assertNotIn(
-            "Find ComfyUI-ready image dimensions from megapixels and aspect ratio.",
-            visible_labels,
-        )
+        self.assertNotIn("Advanced Pixel Resolution Calculator", labels)
 
-    def test_theme_switch_and_workspace_navigation(self):
-        self.assertEqual(self.app.theme_mode, "light")
-        self.assertEqual(self.app.theme_button.cget("text"), "☾")
-
-        self.app.toggle_theme()
-        self.assertEqual(self.app.theme_mode, "dark")
-        self.assertEqual(self.app.theme_button.cget("text"), "☀")
-
+    def test_image_workspace_is_one_canvas_with_paint_tools(self):
         self.app._show_view("image")
-        self.assertEqual(self.app.active_view, "image")
-        self.assertEqual(self.app.image_tab.winfo_manager(), "pack")
-
-        self.app._show_view("calculator")
-        self.assertEqual(self.app.active_view, "calculator")
-        self.assertEqual(self.app.calculator_tab.winfo_manager(), "pack")
-
-    def test_selection_controls_initialize_and_create_masks(self):
-        self.assertIsInstance(self.app.selection_summary, tk.StringVar)
+        self.assertTrue(hasattr(self.app, "preview_canvas"))
+        self.assertTrue(self.app.preview_canvas.winfo_exists())
         self.assertEqual(
-            set(self.app.selection_tool_buttons),
-            {"Rectangle", "Free-form Lasso", "Polygonal Lasso"},
+            set(self.app.paint_tool_buttons),
+            {"Select", "Magic Wand", "Pen", "Eraser", "Fill", "Color Picker"},
         )
+        self.assertFalse(hasattr(self.app, "resolution_workflow_button"))
+        self.assertFalse(hasattr(self.app, "canvas_workflow_button"))
+        self.assertFalse(hasattr(self.app, "output_canvas"))
 
+    def test_selection_tools_create_and_clear_masks(self):
         self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
         self.app._create_selection("Rectangle", [(10, 10), (50, 40)])
         self.assertEqual(self.app.selection_mask.getbbox(), (10, 10, 51, 41))
-
         self.app._create_selection(
             "Free-form Lasso", [(10, 10), (70, 10), (40, 60), (10, 10)]
         )
         self.assertIsNotNone(self.app.selection_mask.getbbox())
-
         self.app._create_selection(
             "Polygonal Lasso", [(20, 10), (80, 20), (50, 70)]
         )
         self.assertIsNotNone(self.app.selection_mask.getbbox())
-
         self.app.clear_selection()
         self.assertIsNone(self.app.selection_mask)
 
+    def test_pen_and_eraser_edit_image_and_undo_restores(self):
+        self.app.current_image = Image.new("RGB", (100, 80), "white")
+        self.app._push_undo()
+        self.app._paint_stroke((10, 10), (80, 10), "Pen")
+        self.assertNotEqual(self.app.current_image.getpixel((40, 10)), (255, 255, 255))
+        self.app.undo_edit()
+        self.assertEqual(self.app.current_image.getpixel((40, 10)), (255, 255, 255))
+        self.app.redo_edit()
+        self.assertNotEqual(self.app.current_image.getpixel((40, 10)), (255, 255, 255))
 
+    def test_delete_selection_fills_white_and_undo_restores(self):
+        self.app.current_image = Image.new("RGB", (50, 40), (10, 20, 30))
+        self.app._create_selection("Rectangle", [(5, 5), (20, 20)])
+        self.app.delete_selection()
+        self.assertEqual(self.app.current_image.getpixel((10, 10)), (255, 255, 255))
+        self.app.undo_edit()
+        self.assertEqual(self.app.current_image.getpixel((10, 10)), (10, 20, 30))
 
-    def test_image_workflow_switches_show_only_relevant_controls(self):
-        self.assertEqual(self.app.image_workflow, "resolution")
-        self.assertEqual(self.app.resolution_actions.winfo_manager(), "pack")
-        self.assertEqual(self.app.canvas_actions.winfo_manager(), "")
-
-        self.app.set_image_workflow("canvas")
-        self.assertEqual(self.app.image_workflow, "canvas")
-        self.assertEqual(self.app.canvas_actions.winfo_manager(), "pack")
-        self.assertEqual(self.app.selection_toolbar.winfo_manager(), "grid")
-        self.assertEqual(self.app.resolution_actions.winfo_manager(), "")
-
-        self.app.set_image_workflow("resolution")
-        self.assertEqual(self.app.canvas_actions.winfo_manager(), "")
-        self.assertEqual(self.app.selection_toolbar.winfo_manager(), "")
-
-    def test_original_preview_zoom_buttons_change_zoom_factor(self):
-        self.app.current_image = Image.new("RGB", (800, 600), (90, 120, 160))
-        self.app.preview_canvas.configure(width=320, height=220)
-        self.root.update_idletasks()
-        self.app._redraw_preview()
-        self.app.zoom_original(1)
-        self.assertAlmostEqual(self.app.preview_zoom, 1.25)
-        self.assertEqual(self.app.zoom_label.get(), "125%")
-
-        self.app.reset_original_zoom()
-        self.assertAlmostEqual(self.app.preview_zoom, 1.0)
-
-    def test_canvas_workflow_imports_and_edits_selection(self):
-        self.app.set_image_workflow("canvas")
-        self.app.output_size_mode.set("Exact dimensions")
-        self.app.output_target_width.set("640")
-        self.app.output_target_height.set("480")
-        self.app.output_divisibility.set("None")
-        self.app._toggle_output_size_mode()
-        self.app.create_blank_canvas()
-        self.assertTrue(self.app.edit_canvas_ready)
-        self.assertEqual(self.app.edit_canvas_size, (640, 480))
-
-        self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
-        self.app._create_selection("Rectangle", [(10, 10), (60, 60)])
-        self.assertTrue(self.app.edit_canvas_ready)
-        self.app.import_selection_to_canvas()
-        self.assertIsNotNone(self.app.edit_object_image)
-
-        object_center = (
-            self.app.edit_object_position[0] + self.app.edit_object_image.width // 2,
-            self.app.edit_object_position[1] + self.app.edit_object_image.height // 2,
-        )
-        self.assertGreater(
-            self.app.edit_object_image.getpixel(
-                (self.app.edit_object_image.width // 2, self.app.edit_object_image.height // 2)
-            )[3],
-            0,
-        )
-        self.app._erase_object_at(object_center)
-        self.assertEqual(
-            self.app.edit_object_image.getpixel(
-                (self.app.edit_object_image.width // 2, self.app.edit_object_image.height // 2)
-            )[3],
-            0,
-        )
-
-        original_width = self.app.edit_object_image.width
-        self.app.scale_imported_object(1.1)
-        self.assertGreater(self.app.edit_object_image.width, original_width)
-
-        original_center = (
-            self.app.edit_object_position[0] + self.app.edit_object_image.width / 2,
-            self.app.edit_object_position[1] + self.app.edit_object_image.height / 2,
-        )
-        self.app.rotate_imported_object(15)
-        new_center = (
-            self.app.edit_object_position[0] + self.app.edit_object_image.width / 2,
-            self.app.edit_object_position[1] + self.app.edit_object_image.height / 2,
-        )
-        self.assertAlmostEqual(original_center[0], new_center[0], delta=2)
-        self.assertAlmostEqual(original_center[1], new_center[1], delta=2)
-
-        self.app._draw_pen_stroke((20, 20), (80, 20))
-        self.assertGreater(self.app.edit_draw_layer.getpixel((50, 20))[3], 0)
-
-        transparent_result = self.app._get_canvas_edit_image()
-        self.assertEqual(transparent_result.mode, "RGBA")
-        self.assertEqual(transparent_result.size, (640, 480))
-
-        self.app.edit_background.set("White")
-        white_result = self.app._get_canvas_edit_image()
-        self.assertEqual(white_result.mode, "RGB")
-        self.assertEqual(white_result.getpixel((0, 0)), (255, 255, 255))
-
+    def test_bucket_fill_respects_selection_mask(self):
+        self.app.current_image = Image.new("RGB", (30, 30), "white")
+        mask = Image.new("L", (30, 30), 0)
+        ImageDraw.Draw(mask).rectangle((2, 2, 10, 10), fill=255)
+        self.app.selection_mask = mask
+        self.app.brush_color = "#ff0000"
+        self.app._bucket_fill((5, 5))
+        self.assertEqual(self.app.current_image.getpixel((5, 5)), (255, 0, 0))
+        self.assertEqual(self.app.current_image.getpixel((20, 20)), (255, 255, 255))
 
     def test_select_all_and_resolution_selection_confirmation(self):
         self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
         self.app.select_all()
         self.assertEqual(self.app.selection_mask.getbbox(), (0, 0, 100, 80))
-
         self.app._begin_resolution_selection(60, 40)
         self.assertIsNotNone(self.app.pending_resolution_selection)
         self.assertIsNone(self.app.selection_mask)
@@ -329,14 +238,16 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertIsNone(self.app.pending_resolution_selection)
         self.assertEqual(self.app.selection_mask.getbbox(), (25, 23, 85, 63))
 
-    def test_resolution_selection_cancel_does_not_commit_selection(self):
+    def test_resolution_selection_cancel_does_not_change_image(self):
         self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
         original = self.app.current_image.copy()
         self.app._begin_resolution_selection(60, 40)
         self.app.cancel_resolution_selection()
         self.assertIsNone(self.app.selection_mask)
         self.assertIsNone(self.app.pending_resolution_selection)
-        self.assertEqual(list(self.app.current_image.getdata()), list(original.getdata()))
+        self.assertEqual(list(self.app.current_image.getdata()), list(original.getdata())
+        )
+
 
 
 if __name__ == "__main__":
