@@ -474,35 +474,61 @@ class PixelCalculatorApp:
     def _build_menu_bar(self) -> None:
         bar = tk.Menu(self.root)
         file_menu = tk.Menu(bar, tearoff=False)
-        file_menu.add_command(label="Open image…", accelerator="Ctrl+O", command=self.browse_image)
-        file_menu.add_command(label="Clear image", command=self.clear_image)
+        file_menu.add_command(label="Open…", accelerator="Ctrl+O", command=self.browse_image)
+        file_menu.add_command(label="Save", accelerator="Ctrl+S", command=self.save_image)
+        file_menu.add_command(label="Save as…", accelerator="Ctrl+Shift+S", command=self.save_image_as)
         file_menu.add_separator()
-        file_menu.add_command(label="Keyboard shortcuts", command=self.show_shortcuts)
         file_menu.add_command(label="Back to Home", command=self.return_to_launcher)
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self.root.destroy)
         bar.add_cascade(label="File", menu=file_menu)
+
+        edit_menu = tk.Menu(bar, tearoff=False)
+        edit_menu.add_command(label="Undo", accelerator="Ctrl+Z", command=self.undo_edit)
+        edit_menu.add_command(label="Redo", accelerator="Ctrl+Y", command=self.redo_edit)
+        edit_menu.add_separator()
+        edit_menu.add_command(label="Cut", accelerator="Ctrl+X", command=self.cut_selection)
+        edit_menu.add_command(label="Copy", accelerator="Ctrl+C", command=self.copy_selection)
+        edit_menu.add_command(label="Paste", accelerator="Ctrl+V", command=self.paste_selection)
+        edit_menu.add_command(label="Delete", accelerator="Del", command=self.delete_selection)
+        edit_menu.add_separator()
+        edit_menu.add_command(label="Rotate left", command=lambda: self.transform_selection(90))
+        edit_menu.add_command(label="Rotate right", command=lambda: self.transform_selection(-90))
+        bar.add_cascade(label="Edit", menu=edit_menu)
+
         select_menu = tk.Menu(bar, tearoff=False)
         select_menu.add_command(label="Select all", accelerator="Ctrl+A", command=self.select_all)
         select_menu.add_command(label="Select by Resolution…", command=self.select_by_resolution)
+        select_menu.add_command(label="Invert selection", command=self.invert_selection)
         select_menu.add_separator()
         select_menu.add_command(label="Clear selection", accelerator="Esc", command=self.clear_selection)
         bar.add_cascade(label="Select", menu=select_menu)
+
         view_menu = tk.Menu(bar, tearoff=False)
         view_menu.add_command(label="Zoom in", accelerator="+", command=lambda: self.zoom_original(1))
         view_menu.add_command(label="Zoom out", accelerator="-", command=lambda: self.zoom_original(-1))
         view_menu.add_command(label="Fit image", command=self.reset_original_zoom)
         bar.add_cascade(label="View", menu=view_menu)
+
         help_menu = tk.Menu(bar, tearoff=False)
         help_menu.add_command(label="Keyboard shortcuts", command=self.show_shortcuts)
         bar.add_cascade(label="Help", menu=help_menu)
         self.root.configure(menu=bar)
-        self.root.bind_all("<Control-o>", lambda _event: self.browse_image())
-        self.root.bind_all("<Control-O>", lambda _event: self.browse_image())
-        self.root.bind_all("<Control-a>", lambda _event: self.select_all())
-        self.root.bind_all("<Control-A>", lambda _event: self.select_all())
+        bindings = (
+            ("<Control-o>", self.browse_image), ("<Control-O>", self.browse_image),
+            ("<Control-s>", self.save_image), ("<Control-S>", self.save_image),
+            ("<Control-Shift-S>", self.save_image_as),
+            ("<Control-a>", self.select_all), ("<Control-A>", self.select_all),
+            ("<Control-z>", self.undo_edit), ("<Control-Z>", self.undo_edit),
+            ("<Control-y>", self.redo_edit), ("<Control-Y>", self.redo_edit),
+            ("<Control-x>", self.cut_selection), ("<Control-X>", self.cut_selection),
+            ("<Control-c>", self.copy_selection), ("<Control-C>", self.copy_selection),
+            ("<Control-v>", self.paste_selection), ("<Control-V>", self.paste_selection),
+            ("<Delete>", self.delete_selection),
+        )
+        for sequence, callback in bindings:
+            self.root.bind_all(sequence, lambda _event, fn=callback: (fn(), "break")[1])
         self.root.bind_all("<Escape>", self._escape_editor_action)
-
     def show_shortcuts(self) -> None:
         window = tk.Toplevel(self.root)
         window.title("Keyboard shortcuts")
