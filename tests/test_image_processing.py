@@ -12,6 +12,7 @@ from main import (
     create_image_output,
     extract_selected_object,
     compose_canvas_layers,
+    create_blank_canvas_image,
     PixelCalculatorApp,
 )
 
@@ -125,6 +126,18 @@ class CanvasEditingHelperTests(unittest.TestCase):
         self.assertGreater(result.getpixel((10, 5))[3], 0)
         self.assertGreater(result.getpixel((60, 30))[3], 0)
 
+    def test_new_blank_canvas_has_exact_dimensions_and_white_background(self):
+        canvas = create_blank_canvas_image(1920, 1080)
+        self.assertEqual(canvas.size, (1920, 1080))
+        self.assertEqual(canvas.mode, "RGB")
+        self.assertEqual(canvas.getpixel((0, 0)), (255, 255, 255))
+
+    def test_new_blank_canvas_rejects_invalid_or_oversized_dimensions(self):
+        for size in ((0, 10), (-1, 10), (10001, 10001)):
+            with self.subTest(size=size):
+                with self.assertRaises(ValueError):
+                    create_blank_canvas_image(*size)
+
     def test_white_canvas_has_an_opaque_white_background(self):
         result = compose_canvas_layers((90, 60), "White")
         self.assertEqual(result.mode, "RGB")
@@ -210,6 +223,15 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertIsNotNone(self.app.selection_mask.getbbox())
         self.app.clear_selection()
         self.assertIsNone(self.app.selection_mask)
+
+    def test_paste_places_clipboard_on_canvas_and_selects_it_for_moving(self):
+        self.app.current_image = Image.new("RGB", (10, 8), "white")
+        cutout = Image.new("RGBA", (2, 2), (220, 30, 40, 255))
+        self.app.edit_clipboard = (cutout, (0, 0, 2, 2))
+        self.app.paste_selection()
+        self.assertEqual(self.app.current_image.getpixel((4, 3)), (220, 30, 40))
+        self.assertEqual(self.app.selection_mask.getbbox(), (4, 3, 6, 5))
+        self.assertIn("Pasted selection", self.app.selection_summary.get())
 
     def test_pen_and_eraser_edit_image_and_undo_restores(self):
         self.app.current_image = Image.new("RGB", (100, 80), "white")
