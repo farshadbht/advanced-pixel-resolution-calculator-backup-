@@ -36,7 +36,7 @@ except ImportError:  # Browse remains available when the optional DnD module is 
 
 
 APP_TITLE = "Advanced Pixel Resolution Calculator"
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0-test.1"
 
 ASPECT_RATIOS = {
     "1:1": [(1024, 1024), (1080, 1080), (1440, 1440), (2048, 2048)],
@@ -413,8 +413,106 @@ class PixelCalculatorApp:
 
         self._configure_style()
         self._build_interface()
+        self._build_menu_bar()
         self.calculate()
 
+    def show_launcher(self) -> None:
+        """Show the compact startup workspace chooser."""
+        self.launcher = tk.Toplevel(self.root)
+        self.launcher.title(APP_TITLE)
+        self.launcher.geometry("470x330")
+        self.launcher.resizable(False, False)
+        self.launcher.transient(self.root)
+        self.launcher.protocol("WM_DELETE_WINDOW", self.root.destroy)
+        panel = ttk.Frame(self.launcher, padding=28)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(panel, text=APP_TITLE, style="Title.TLabel").pack(pady=(8, 4))
+        ttk.Label(panel, text="Choose a workspace", style="Subtitle.TLabel").pack(pady=(0, 22))
+        ttk.Button(panel, text="Resolution Calculator", style="Accent.TButton", command=lambda: self._launch_workspace("calculator")).pack(fill="x", ipady=7, pady=(0, 10))
+        ttk.Button(panel, text="Image Preparation", style="Accent.TButton", command=lambda: self._launch_workspace("image")).pack(fill="x", ipady=7)
+        self.launcher_theme_button = ttk.Button(panel, text="Switch theme", command=self._toggle_launcher_theme)
+        self.launcher_theme_button.pack(pady=(18, 0))
+        self.launcher.update_idletasks()
+        x = max(0, (self.launcher.winfo_screenwidth() - self.launcher.winfo_width()) // 2)
+        y = max(0, (self.launcher.winfo_screenheight() - self.launcher.winfo_height()) // 2)
+        self.launcher.geometry(f"+{x}+{y}")
+        self.launcher.grab_set()
+
+    def _toggle_launcher_theme(self) -> None:
+        self.toggle_theme()
+
+    def _launch_workspace(self, view_name: str) -> None:
+        self._show_view(view_name)
+        if hasattr(self, "launcher") and self.launcher.winfo_exists():
+            self.launcher.grab_release()
+            self.launcher.destroy()
+        self.root.deiconify()
+        try:
+            self.root.state("zoomed")
+        except tk.TclError:
+            pass
+        self.root.focus_force()
+
+    def _build_menu_bar(self) -> None:
+        bar = tk.Menu(self.root)
+        file_menu = tk.Menu(bar, tearoff=False)
+        file_menu.add_command(label="Open image…", accelerator="Ctrl+O", command=self.browse_image)
+        file_menu.add_command(label="Clear image", command=self.clear_image)
+        file_menu.add_separator()
+        file_menu.add_command(label="Keyboard shortcuts", command=self.show_shortcuts)
+        file_menu.add_separator()
+        file_menu.add_command(label="Exit", command=self.root.destroy)
+        bar.add_cascade(label="File", menu=file_menu)
+        select_menu = tk.Menu(bar, tearoff=False)
+        select_menu.add_command(label="Select all", accelerator="Ctrl+A", command=self.select_all)
+        select_menu.add_separator()
+        select_menu.add_command(label="Clear selection", accelerator="Esc", command=self.clear_selection)
+        bar.add_cascade(label="Select", menu=select_menu)
+        view_menu = tk.Menu(bar, tearoff=False)
+        view_menu.add_command(label="Zoom in", accelerator="+", command=lambda: self.zoom_original(1))
+        view_menu.add_command(label="Zoom out", accelerator="-", command=lambda: self.zoom_original(-1))
+        view_menu.add_command(label="Fit image", command=self.reset_original_zoom)
+        bar.add_cascade(label="View", menu=view_menu)
+        help_menu = tk.Menu(bar, tearoff=False)
+        help_menu.add_command(label="Keyboard shortcuts", command=self.show_shortcuts)
+        bar.add_cascade(label="Help", menu=help_menu)
+        self.root.configure(menu=bar)
+        self.root.bind_all("<Control-o>", lambda _event: self.browse_image())
+        self.root.bind_all("<Control-O>", lambda _event: self.browse_image())
+        self.root.bind_all("<Control-a>", lambda _event: self.select_all())
+        self.root.bind_all("<Control-A>", lambda _event: self.select_all())
+        self.root.bind_all("<Escape>", lambda _event: self.clear_selection())
+
+    def show_shortcuts(self) -> None:
+        window = tk.Toplevel(self.root)
+        window.title("Keyboard shortcuts")
+        window.geometry("460x360")
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=16)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="Keyboard shortcuts", style="Section.TLabel").pack(anchor="w", pady=(0, 10))
+        table = ttk.Treeview(frame, columns=("key", "action"), show="headings", height=9)
+        table.heading("key", text="Shortcut")
+        table.heading("action", text="Action")
+        table.column("key", width=130, stretch=False)
+        table.column("action", width=270)
+        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + A", "Select entire image"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Right-click", "Finish polygon selection")):
+            table.insert("", "end", values=(key, action))
+        table.pack(fill="both", expand=True)
+        ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(10, 0))
+
+    def select_all(self) -> None:
+        if self.current_image is None or Image is None:
+            self.image_status.set("Load an image before selecting it.")
+            return
+        self._discard_active_selection_gesture()
+        self.selection_mask = Image.new("L", self.current_image.size, 255)
+        width, height = self.current_image.size
+        self.selection_summary.set(f"Selected entire image: {width:,} × {height:,} px")
+        self.clear_selection_button.configure(state="normal")
+        self.import_selection_button.configure(state="normal")
+        self.image_status.set("Entire image selected.")
+        self._redraw_preview()
     def _configure_style(self) -> None:
         self.style = ttk.Style()
         try:
@@ -539,7 +637,7 @@ class PixelCalculatorApp:
         )
 
     def _build_interface(self) -> None:
-        outer = ttk.Frame(self.root, padding=18)
+        outer = ttk.Frame(self.root, padding=8)
         outer.pack(fill="both", expand=True)
 
         header = ttk.Frame(outer)
@@ -583,6 +681,8 @@ class PixelCalculatorApp:
         self._build_image_tab()
         self._show_view("calculator")
         self._apply_theme()
+        header.pack_forget()
+        navigation.pack_forget()
 
     def _update_navigation_styles(self) -> None:
         if not hasattr(self, "calculator_nav_button"):
@@ -2357,7 +2457,9 @@ class PixelCalculatorApp:
 
 def main() -> None:
     root, drag_drop_enabled = build_root()
-    PixelCalculatorApp(root, drag_drop_enabled=drag_drop_enabled)
+    root.withdraw()
+    app = PixelCalculatorApp(root, drag_drop_enabled=drag_drop_enabled)
+    app.show_launcher()
     root.mainloop()
 
 
