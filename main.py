@@ -501,8 +501,9 @@ class PixelCalculatorApp:
         edit_menu.add_command(label="Delete", accelerator="Del", command=self.delete_selection)
         edit_menu.add_separator()
         edit_menu.add_command(label="Resize selection…", command=self.resize_selection)
-        edit_menu.add_command(label="Rotate left", command=lambda: self.transform_selection(90))
-        edit_menu.add_command(label="Rotate right", command=lambda: self.transform_selection(-90))
+        edit_menu.add_command(label="Rotate left 90°", command=lambda: self.transform_selection(90))
+        edit_menu.add_command(label="Rotate right 90°", command=lambda: self.transform_selection(-90))
+        edit_menu.add_command(label="Rotate by degrees…", command=self.rotate_by_degrees_dialog)
         bar.add_cascade(label="Edit", menu=edit_menu)
 
         select_menu = tk.Menu(bar, tearoff=False)
@@ -2599,23 +2600,90 @@ class PixelCalculatorApp:
         width_entry.bind("<Return>", lambda _event: apply())
         height_entry.bind("<Return>", lambda _event: apply())
 
-    def transform_selection(self, degrees: int) -> None:
-        result = self._selection_cutout()
-        if result is None or self.selection_mask is None:
-            self.image_status.set("Select an area before rotating.")
+    def rotate_by_degrees_dialog(self) -> None:
+        """Rotate the active selection, or the entire source image when none exists."""
+        if self.current_image is None:
+            self.image_status.set("Open an image before rotating.")
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Rotate")
+        dialog.geometry("300x145")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=16)
+        body.pack(fill="both", expand=True)
+        target = "selection" if self.selection_mask is not None else "entire image"
+        ttk.Label(body, text=f"Rotation angle for {target} (degrees):").pack(anchor="w")
+        angle = tk.StringVar(value="0")
+        entry = ttk.Entry(body, textvariable=angle, width=16)
+        entry.pack(anchor="w", pady=(6, 12))
+        def apply() -> None:
+            try:
+                degrees = float(angle.get().strip().replace(",", "."))
+                if not math.isfinite(degrees):
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("Invalid angle", "Enter a finite number of degrees.", parent=dialog)
+                return
+            dialog.destroy()
+            self.transform_selection(degrees)
+        buttons = ttk.Frame(body)
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Rotate", command=apply).pack(side="right", padx=(0, 6))
+        entry.bind("<Return>", lambda _event: apply())
+        entry.focus_set()
+        entry.selection_range(0, "end")
+
+    def transform_selection(self, degrees: float) -> None:
+        if self.current_image is None or Image is None:
             return
         self._push_undo()
+        if self.selection_mask is None:
+            # With no active selection, rotation applies to the whole image.
+            source = self.current_image
+            fill = (255, 255, 255, 255) if source.mode == "RGBA" else "white"
+            rotated = source.rotate(
+                degrees, resample=Image.Resampling.BICUBIC,
+                expand=True, fillcolor=fill,
+            )
+            self.current_image = rotated
+            self._redraw_preview()
+            self.image_status.set(f"Image rotated by {degrees:g}°.")
+            return
+
+        result = self._selection_cutout()
+        if result is None:
+            return
         cutout, bounds = result
-        rotated = cutout.rotate(degrees, expand=True)
+        rotated = cutout.rotate(
+            degrees, resample=Image.Resampling.BICUBIC, expand=True,
+        )
         base = self.current_image.convert("RGBA")
         white = Image.new("RGBA", self.current_image.size, (255, 255, 255, 255))
         base.paste(white, (0, 0), self.selection_mask)
-        cx = (bounds[0] + bounds[2]) // 2
-        cy = (bounds[1] + bounds[3]) // 2
-        base.alpha_composite(rotated, (cx - rotated.width // 2, cy - rotated.height // 2))
+        cx = (bounds[0] + bounds[2]) / 2
+        cy = (bounds[1] + bounds[3]) / 2
+        # Expand the document when a rotated selection would cross an edge;
+        # this prevents the transformed pixels from being clipped by the old bounds.
+        left = min(0, int(math.floor(cx - rotated.width / 2)))
+        top = min(0, int(math.floor(cy - rotated.height / 2)))
+        right = max(base.width, int(math.ceil(cx + rotated.width / 2)))
+        bottom = max(base.height, int(math.ceil(cy + rotated.height / 2)))
+        if (left, top, right, bottom) != (0, 0, base.width, base.height):
+            expanded = Image.new("RGBA", (right - left, bottom - top), (255, 255, 255, 255))
+            expanded.alpha_composite(base, (-left, -top))
+            base = expanded
+            cx -= left
+            cy -= top
+        base.alpha_composite(
+            rotated, (int(round(cx - rotated.width / 2)), int(round(cy - rotated.height / 2)))
+        )
         self.current_image = base.convert("RGB")
         self.selection_mask = None
         self._redraw_preview()
+        self.image_status.set(f"Selection rotated by {degrees:g}°.")
 
     def save_image(self) -> None:
         # Never overwrite the original file that was opened. The first Save
