@@ -1789,7 +1789,9 @@ class PixelCalculatorApp:
             self.selection_rotation_current_angle = 0.0
             self.selection_rotation_current_point = None
             if abs(degrees) >= 0.5:
-                self.transform_selection(degrees)
+                # Pointer movement uses screen coordinates (Y increases downward),
+                # opposite to Pillow rotation angles.
+                self.transform_selection(-degrees)
             else:
                 self._redraw_preview()
             return "break"
