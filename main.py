@@ -639,6 +639,7 @@ class PixelCalculatorApp:
         ImageDraw.Draw(mask).rectangle((r["x"], r["y"], r["x"]+r["width"]-1, r["y"]+r["height"]-1), fill=255)
         self.pending_resolution_selection = None
         self._unbind_resolution_selection_keys()
+        self._push_undo()
         self.selection_mask = mask
         self._create_selection_summary_from_mask("Resolution")
         self._redraw_preview()
@@ -1691,6 +1692,7 @@ class PixelCalculatorApp:
                 mask = ImageChops.lighter(self.selection_mask, mask)
             else:
                 mask = ImageChops.subtract(self.selection_mask, mask)
+        self._push_undo()
         self.selection_mask = mask
         self._create_selection_summary_from_mask(tool_name)
         self.image_status.set(
@@ -1718,9 +1720,11 @@ class PixelCalculatorApp:
         if self.pending_resolution_selection is not None:
             self.cancel_resolution_selection()
             return
+        if self.selection_mask is not None and self.current_image is not None:
+            self._push_undo()
         self.selection_mask = None
         self._discard_active_selection_gesture()
-        self.selection_summary.set("No selection. Select an area before importing.")
+        self.selection_summary.set("No selection")
         self.clear_selection_button.configure(state="disabled")
         self.import_selection_button.configure(state="disabled")
         self.image_status.set("Selection cleared.")
@@ -2422,6 +2426,7 @@ class PixelCalculatorApp:
                     mp[x, y] = 255
         if self.selection_mask is not None and self.selection_mode.get() != "Replace":
             mask = ImageChops.lighter(self.selection_mask, mask) if self.selection_mode.get() == "Add" else ImageChops.subtract(self.selection_mask, mask)
+        self._push_undo()
         self.selection_mask = mask
         self._create_selection_summary_from_mask("Magic Wand")
         self._redraw_preview()
@@ -2459,6 +2464,7 @@ class PixelCalculatorApp:
         if self.selection_mask is None:
             self.select_all()
         else:
+            self._push_undo()
             self.selection_mask = ImageChops.invert(self.selection_mask)
             self._create_selection_summary_from_mask("Inverted")
             self._redraw_preview()
@@ -2492,7 +2498,10 @@ class PixelCalculatorApp:
         white = Image.new("RGB", base.size, "white")
         base.paste(white, (0, 0), self.selection_mask)
         self.current_image = base
-        self.clear_selection()
+        self.selection_mask = None
+        self.selection_summary.set("No selection")
+        self.clear_selection_button.configure(state="disabled")
+        self.import_selection_button.configure(state="disabled")
         self._redraw_preview()
 
     def cut_selection(self) -> None:
