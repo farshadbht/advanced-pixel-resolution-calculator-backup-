@@ -424,7 +424,10 @@ class PixelCalculatorApp:
         self.launcher.title(APP_TITLE)
         self.launcher.geometry("470x330")
         self.launcher.resizable(False, False)
-        self.launcher.transient(self.root)
+        # The root is intentionally withdrawn while the workspace chooser is
+        # shown. Do not mark this Toplevel transient to that hidden root:
+        # Windows may suppress the owned window and leave the process running
+        # with no visible application window.
         self.launcher.protocol("WM_DELETE_WINDOW", self.root.destroy)
         panel = ttk.Frame(self.launcher, padding=28)
         panel.pack(fill="both", expand=True)
@@ -438,6 +441,9 @@ class PixelCalculatorApp:
         x = max(0, (self.launcher.winfo_screenwidth() - self.launcher.winfo_width()) // 2)
         y = max(0, (self.launcher.winfo_screenheight() - self.launcher.winfo_height()) // 2)
         self.launcher.geometry(f"+{x}+{y}")
+        self.launcher.deiconify()
+        self.launcher.lift()
+        self.launcher.focus_force()
         self.launcher.grab_set()
 
     def _toggle_launcher_theme(self) -> None:
