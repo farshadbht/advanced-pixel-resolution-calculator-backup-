@@ -483,6 +483,7 @@ class PixelCalculatorApp:
         bar = tk.Menu(self.root)
         file_menu = tk.Menu(bar, tearoff=False)
         file_menu.add_command(label="Open…", accelerator="Ctrl+O", command=self.browse_image)
+        file_menu.add_command(label="New canvas…", accelerator="Ctrl+N", command=self.create_blank_canvas)
         file_menu.add_command(label="Save", accelerator="Ctrl+S", command=self.save_image)
         file_menu.add_command(label="Save as…", accelerator="Ctrl+Shift+S", command=self.save_image_as)
         file_menu.add_separator()
@@ -526,6 +527,7 @@ class PixelCalculatorApp:
         self.root.configure(menu=bar)
         bindings = (
             ("<Control-o>", self.browse_image), ("<Control-O>", self.browse_image),
+            ("<Control-n>", self.create_blank_canvas), ("<Control-N>", self.create_blank_canvas),
             ("<Control-s>", self.save_image), ("<Control-S>", self.save_image),
             ("<Control-Shift-S>", self.save_image_as),
             ("<Control-a>", self.select_all), ("<Control-A>", self.select_all),
@@ -552,7 +554,7 @@ class PixelCalculatorApp:
         table.heading("action", text="Action")
         table.column("key", width=130, stretch=False)
         table.column("action", width=270)
-        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + S", "Save edited copy"), ("Ctrl + A", "Select entire image"), ("Ctrl + Z / Y", "Undo / redo"), ("Ctrl + X / C / V", "Cut / copy / paste selection"), ("Delete", "Delete selection and fill white"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Right-click", "Finish polygon selection")):
+        for key, action in (("Ctrl + O", "Open image"), ("Ctrl + N", "New blank canvas"), ("Ctrl + S", "Save edited copy"), ("Ctrl + A", "Select entire image"), ("Ctrl + Z / Y", "Undo / redo"), ("Ctrl + X / C / V", "Cut / copy / paste selection"), ("Delete", "Delete selection and fill white"), ("Esc", "Clear selection"), ("+ / -", "Zoom in / out"), ("Mouse wheel", "Zoom over image"), ("Right-click", "Finish polygon selection")):
             table.insert("", "end", values=(key, action))
         table.pack(fill="both", expand=True)
         ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(10, 0))
@@ -1877,36 +1879,65 @@ class PixelCalculatorApp:
                 max(0, min(canvas_height - 1, y)))
 
     def create_blank_canvas(self) -> None:
+        """Create a new, independent white image document in the main editor."""
         if Image is None:
-            messagebox.showerror("Image support unavailable", "Pillow is required for canvas editing.")
+            messagebox.showerror("Image support unavailable", "Pillow is required to create a canvas.")
             return
-        try:
-            width, height = self._get_image_output_dimensions()
-            if width * height > 20_000_000:
-                raise ValueError(
-                    "Canvas Editing is limited to 20 MP to keep editable layers responsive. "
-                    "Choose a smaller canvas size."
-                )
-            self.edit_canvas_size = (width, height)
-            self.edit_draw_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-            self.edit_object_image = None
-            self.edit_object_position = (0, 0)
-            self.edit_drag_offset = None
-            self.edit_last_point = None
-            self.edit_canvas_ready = True
-            self.output_image = None
-            self.output_is_current = False
-            self.save_output_button.configure(state="normal")
-            self.output_summary.set(
-                f"Blank canvas created: {width:,} × {height:,} px "
-                f"({width * height / 1_000_000:.3f} MP) • {self.edit_background.get()} background"
-            )
+        dialog = tk.Toplevel(self.root)
+        dialog.title("New canvas")
+        dialog.geometry("330x190")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=16)
+        body.pack(fill="both", expand=True)
+        width_var = tk.StringVar(value="1920")
+        height_var = tk.StringVar(value="1080")
+        ttk.Label(body, text="Width (pixels)").grid(row=0, column=0, sticky="w")
+        ttk.Label(body, text="Height (pixels)").grid(row=0, column=1, sticky="w")
+        width_entry = ttk.Entry(body, textvariable=width_var, width=13)
+        height_entry = ttk.Entry(body, textvariable=height_var, width=13)
+        width_entry.grid(row=1, column=0, padx=(0, 8), pady=(4, 10))
+        height_entry.grid(row=1, column=1, pady=(4, 10))
+        ttk.Label(body, text="A new white document is created; copied selections remain available.").grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(0, 12)
+        )
+
+        def create() -> None:
+            try:
+                width, height = int(width_var.get()), int(height_var.get())
+                if width <= 0 or height <= 0 or width * height > MAX_OUTPUT_PIXELS:
+                    raise ValueError("Enter positive dimensions within the 100 MP limit.")
+            except ValueError as error:
+                messagebox.showerror("Invalid canvas size", str(error), parent=dialog)
+                return
+            self._push_undo()
+            self.current_image = Image.new("RGB", (width, height), "white")
+            self.current_image_path = None
+            self.original_image_path = None
+            self.selection_mask = None
+            self.pending_resolution_selection = None
+            self.resolution_resize_backup = None
+            self.preview_zoom = 1.0
+            self.edit_undo_stack.clear()
+            self.edit_redo_stack.clear()
+            self._discard_active_selection_gesture()
+            self.selection_summary.set("No selection")
+            self.clear_selection_button.configure(state="disabled")
+            self.import_selection_button.configure(state="disabled")
             self.image_status.set(
-                "Blank canvas ready. Select an area in the Original image panel, then press Import selection."
+                f"New blank canvas: {width:,} × {height:,} px. Use Ctrl+V to paste a copied selection."
             )
-            self._redraw_output_preview()
-        except (ValueError, RuntimeError, OSError) as error:
-            messagebox.showerror("Could not create canvas", str(error))
+            dialog.destroy()
+            self._redraw_preview()
+
+        buttons = ttk.Frame(body)
+        buttons.grid(row=3, column=0, columnspan=2, sticky="e")
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Create", command=create).pack(side="right", padx=(0, 6))
+        width_entry.focus_set()
+        width_entry.bind("<Return>", lambda _event: create())
+        height_entry.bind("<Return>", lambda _event: create())
 
     def import_selection_to_canvas(self) -> None:
         if not self.edit_canvas_ready or self.edit_canvas_size is None:
@@ -2527,16 +2558,27 @@ class PixelCalculatorApp:
             self.delete_selection()
 
     def paste_selection(self) -> None:
-        if self.current_image is None or self.edit_clipboard is None:
-            self.image_status.set("Nothing to paste.")
+        if self.edit_clipboard is None:
+            self.image_status.set("Nothing to paste. Copy or cut a selection first.")
             return
-        self._push_undo()
+        if self.current_image is None:
+            self.image_status.set("Create a blank canvas or open an image before pasting.")
+            return
         cutout, _bounds = self.edit_clipboard
+        self._push_undo()
         x = max(0, (self.current_image.width - cutout.width) // 2)
         y = max(0, (self.current_image.height - cutout.height) // 2)
         base = self.current_image.convert("RGBA")
-        base.alpha_composite(cutout, (x, y))
+        base.alpha_composite(cutout.convert("RGBA"), (x, y))
         self.current_image = base.convert("RGB") if self.current_image.mode != "RGBA" else base
+        alpha = cutout.getchannel("A")
+        pasted_mask = Image.new("L", self.current_image.size, 0)
+        pasted_mask.paste(alpha, (x, y))
+        self.selection_mask = pasted_mask
+        self._create_selection_summary_from_mask("Pasted selection")
+        self.image_status.set(
+            "Selection pasted. Drag inside it to reposition; use Resize or Rotate from Edit before continuing."
+        )
         self._redraw_preview()
 
 
