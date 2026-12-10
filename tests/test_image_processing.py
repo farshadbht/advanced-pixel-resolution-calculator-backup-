@@ -281,5 +281,28 @@ class MainWindowSmokeTests(unittest.TestCase):
         self.assertEqual(white_result.getpixel((0, 0)), (255, 255, 255))
 
 
+    def test_select_all_and_resolution_selection_confirmation(self):
+        self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
+        self.app.select_all()
+        self.assertEqual(self.app.selection_mask.getbbox(), (0, 0, 100, 80))
+
+        self.app._begin_resolution_selection(60, 40)
+        self.assertIsNotNone(self.app.pending_resolution_selection)
+        self.assertIsNone(self.app.selection_mask)
+        self.app._move_resolution_selection(5, 3)
+        self.app._confirm_resolution_selection()
+        self.assertIsNone(self.app.pending_resolution_selection)
+        self.assertEqual(self.app.selection_mask.getbbox(), (25, 23, 85, 63))
+
+    def test_resolution_selection_cancel_does_not_commit_selection(self):
+        self.app.current_image = Image.new("RGB", (100, 80), (120, 80, 40))
+        original = self.app.current_image.copy()
+        self.app._begin_resolution_selection(60, 40)
+        self.app.cancel_resolution_selection()
+        self.assertIsNone(self.app.selection_mask)
+        self.assertIsNone(self.app.pending_resolution_selection)
+        self.assertEqual(list(self.app.current_image.getdata()), list(original.getdata()))
+
+
 if __name__ == "__main__":
     unittest.main()
