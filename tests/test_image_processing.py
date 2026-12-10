@@ -148,6 +148,19 @@ class MainWindowSmokeTests(unittest.TestCase):
     def tearDown(self):
         self.root.destroy()
 
+    def test_startup_launcher_is_mapped_and_viewable(self):
+        # Exercise the same launcher path used by main(), with the root hidden.
+        self.app.show_launcher()
+        self.root.update()
+
+        self.assertTrue(self.app.launcher.winfo_exists())
+        self.assertEqual(self.app.launcher.state(), "normal")
+        self.assertTrue(
+            self.app.launcher.winfo_viewable(),
+            "The startup chooser exists but is not viewable.",
+        )
+        self.assertTrue(self.app.launcher.winfo_ismapped())
+
     def test_theme_switch_and_workspace_navigation(self):
         self.assertEqual(self.app.theme_mode, "light")
         self.assertEqual(self.app.theme_button.cget("text"), "☾")
