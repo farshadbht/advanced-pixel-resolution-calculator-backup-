@@ -1266,50 +1266,18 @@ class PixelCalculatorApp:
         self.original_image_path = path.resolve()
         self.preview_zoom = 1.0
         self.selection_mask = None
+        self.edit_undo_stack.clear()
+        self.edit_redo_stack.clear()
+        self.edit_clipboard = None
         self._discard_active_selection_gesture()
-        if hasattr(self, "selection_summary") and self.selection_summary is not None:
-            self.selection_summary.set("No selection. Select an area before importing.")
-            self.clear_selection_button.configure(state="disabled")
-            self.import_selection_button.configure(state="disabled")
-        if self.image_workflow == "resolution":
-            self.output_image = None
-            self.output_photo = None
-            self.output_is_current = False
-            self.save_output_button.configure(state="disabled")
-            self._draw_output_placeholder()
-            self.output_summary.set("No output preview generated yet.")
-        elif self.edit_canvas_ready:
-            self._redraw_output_preview()
-        else:
-            self.save_output_button.configure(state="disabled")
-            self._draw_output_placeholder()
-            self.output_summary.set("No blank canvas created yet.")
+        self.selection_summary.set("No selection")
+        self.clear_selection_button.configure(state="disabled")
+        self.import_selection_button.configure(state="disabled")
         ratio = Fraction(width, height)
         megapixels = width * height / 1_000_000
-        dpi_text = "—"
-        if isinstance(dpi_value, (tuple, list)) and len(dpi_value) >= 2:
-            try:
-                dpi_text = f"{float(dpi_value[0]):g} × {float(dpi_value[1]):g}"
-            except (TypeError, ValueError):
-                dpi_text = "—"
-
-        values = {
-            "filename": path.name,
-            "resolution": f"{width:,} × {height:,} px",
-            "megapixels": f"{megapixels:.3f} MP",
-            "filesize": format_file_size(file_size) if file_size else "Unavailable",
-            "format": str(image_format).upper(),
-            "ratio": f"{ratio.numerator}:{ratio.denominator}",
-            "mode": str(color_mode),
-            "frames": str(frame_count),
-            "dpi": dpi_text,
-            "path": str(self.current_image_path),
-        }
-        for key, value in values.items():
-            self.image_info_vars[key].set(value)
-
         self.image_status.set(
-            f"Loaded {path.name}. The source file has not been modified."
+            f"Loaded {path.name}  •  {width:,} × {height:,} px  •  "
+            f"{megapixels:.3f} MP. The original file is protected."
         )
         self._redraw_preview()
 
