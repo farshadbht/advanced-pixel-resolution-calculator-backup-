@@ -1686,29 +1686,15 @@ class PixelCalculatorApp:
                 return
             draw.polygon(points, fill=255)
 
-        bounds = mask.getbbox()
-        if bounds is None:
-            self.image_status.set("The selection is empty. Please try again.")
-            return
         if self.selection_mask is not None and self.selection_mode.get() != "Replace":
             if self.selection_mode.get() == "Add":
                 mask = ImageChops.lighter(self.selection_mask, mask)
             else:
                 mask = ImageChops.subtract(self.selection_mask, mask)
         self.selection_mask = mask
-        selected_pixels = sum(mask.histogram()[1:])
-        total_pixels = self.current_image.width * self.current_image.height
-        selected_percent = selected_pixels / total_pixels * 100
-        selection_width = bounds[2] - bounds[0]
-        selection_height = bounds[3] - bounds[1]
-        self.selection_summary.set(
-            f"Selected: {selection_width:,} × {selection_height:,} px "
-            f"({selected_percent:.1f}% of source)"
-        )
-        self.clear_selection_button.configure(state="normal")
-        self.import_selection_button.configure(state="normal")
+        self._create_selection_summary_from_mask(tool_name)
         self.image_status.set(
-            f"{tool_name} selection created. Press Import selection to place it on the canvas."
+            f"{tool_name} selection updated. Use Edit to copy, cut, move, rotate, resize, or fill it."
         )
         self._redraw_preview()
 
@@ -1724,7 +1710,7 @@ class PixelCalculatorApp:
         return "break"
 
     def _finish_polygon_event(self, _event=None) -> str:
-        if self.image_workflow == "canvas" and self.selection_tool.get() == "Polygonal Lasso":
+        if self.selection_tool.get() == "Polygonal Lasso":
             return self.finish_polygon_selection()
         return "break"
 
